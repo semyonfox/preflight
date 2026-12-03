@@ -131,7 +131,7 @@ number (most don't publish loudness), the preset says what we assumed.
 crates/preflight-core   library: probe → one read of the film → analysers →
                         rules → report, plus pipeline (the whole check), fix,
                         guides, preview
-crates/preflight-cli    preflight check | fix | probe | presets
+crates/preflight-cli    preflight check | fix | convert | probe | presets
 app/                    the desktop app (Tauri 2): src-tauri/ and a plain
                         HTML/CSS/JS ui/ with no build step
 ```
