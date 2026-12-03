@@ -1,0 +1,20 @@
+id = "galway-fleadh"
+name = "Galway Film Fleadh"
+summary = "ProRes or H.264, 24 or 25 fps, 1080p or bigger"
+source = "https://filmfreeway.com/GalwayFilmFleadh"
+notes = "Published by the festival: ProRes (422 or 422 LT) preferred, H.264 accepted, 24 or 25 fps, at least 1080p, progressive. The festival makes the DCP from your file. Not published, assumed by us: loudness of -23 LUFS ±2 LU and a true peak of -1 dBTP, 48 kHz audio in stereo or 5.1."
+
+[video]
+preferred_codecs = ["prores"]
+accepted_codecs = ["h264"]
+frame_rates = [24.0, 25.0]
+min_height = 1080
+progressive_only = true
+
+[audio]
+target_lufs = -23.0
+tolerance_lu = 2.0
+max_true_peak_dbtp = -1.0
+sample_rates = [48000]
+accepted_layouts = ["stereo", "5.1", "5.1(side)"]
+accepted_codecs = []

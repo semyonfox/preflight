@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "the main window: events, file picker, show in folder",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

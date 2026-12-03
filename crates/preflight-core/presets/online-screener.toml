@@ -1,0 +1,19 @@
+id = "online-screener"
+name = "Online screener"
+summary = "The link you send for judging: H.264 for Vimeo or FilmFreeway"
+source = "general practice for festival screener links (Vimeo, FilmFreeway and similar platforms)"
+notes = "For the link you submit for judging, not the exhibition copy. This is not one festival's published spec: H.264 or HEVC, any frame rate, at least 1080p, progressive, stereo at 48 or 44.1 kHz. There is no loudness target because the platforms normalise playback. We only check true peak stays under -1 dBTP so the encode doesn't clip."
+
+[video]
+# both in preferred so neither gets an "accepted but not preferred" note
+preferred_codecs = ["h264", "hevc"]
+accepted_codecs = []
+frame_rates = []
+min_height = 1080
+progressive_only = true
+
+[audio]
+max_true_peak_dbtp = -1.0
+sample_rates = [48000, 44100]
+accepted_layouts = ["stereo"]
+accepted_codecs = []

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preflight</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="masthead">
+  <span class="wordmark">preflight</span>
+  <span class="masthead-note">checks your film before a festival does</span>
+  <button id="settings-open" class="masthead-btn" type="button">Settings</button>
+</header>
+
+<!-- start: pick a file and where it's going -->
+<main id="screen-start" class="screen" data-active>
+  <h1 class="headline">Is your film<br><em>ready to send?</em></h1>
+  <p class="lede">Drop in the file you exported. We'll listen to the sound, watch the picture, and tell you in plain words what a festival would bounce, and how to fix it.</p>
+
+  <section class="ask">
+    <h2 class="ask-title"><span class="step">1</span> Where is it going?</h2>
+    <div id="presets" class="choices" role="radiogroup" aria-label="Destination"></div>
+  </section>
+
+  <section class="ask">
+    <h2 class="ask-title"><span class="step">2</span> What did you edit it in?</h2>
+    <p class="ask-note">So the how-to-fix steps match the buttons you'll see.</p>
+    <div id="editors" class="chips-row" role="radiogroup" aria-label="Editing app"></div>
+  </section>
+
+  <section class="ask">
+    <h2 class="ask-title"><span class="step">3</span> Drop the film</h2>
+    <button id="drop" class="drop" type="button" aria-describedby="drop-hint">
+      <span class="sprockets" aria-hidden="true"></span>
+      <span class="drop-inner">
+        <span class="drop-title">Drop your film here</span>
+        <span id="drop-hint" class="drop-hint">or click to choose a file · .mov .mp4 .mxf .mkv</span>
+      </span>
+      <span class="sprockets" aria-hidden="true"></span>
+    </button>
+  </section>
+
+  <div id="start-error" class="error" role="alert" tabindex="-1" hidden></div>
+</main>
+
+<!-- checking: the countdown leader -->
+<main id="screen-checking" class="screen">
+  <div class="leader" aria-hidden="true">
+    <svg viewBox="0 0 200 200" class="leader-svg">
+      <circle cx="100" cy="100" r="92" class="leader-ring"/>
+      <circle cx="100" cy="100" r="70" class="leader-ring thin"/>
+      <line x1="100" y1="4" x2="100" y2="196" class="leader-cross"/>
+      <line x1="4" y1="100" x2="196" y2="100" class="leader-cross"/>
+      <path id="sweep" class="leader-sweep" d=""/>
+    </svg>
+    <span id="leader-num" class="leader-num">10</span>
+  </div>
+  <p id="checking-file" class="checking-file"></p>
+  <p id="checking-stage" class="checking-stage" aria-live="polite" tabindex="-1">Opening the file…</p>
+  <div class="bar" role="progressbar" aria-label="Checking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><span id="bar-fill"></span></div>
+  <p id="checking-eta" class="checking-eta"></p>
+  <p id="checking-note" class="checking-note" role="status" hidden></p>
+  <section id="first-look" class="first-look" hidden aria-live="polite">
+    <h2 class="first-look-title">Found so far</h2>
+    <ul id="first-look-list"></ul>
+  </section>
+  <button id="cancel" class="btn ghost" type="button">Stop</button>
+</main>
+
+<!-- result -->
+<main id="screen-result" class="screen">
+  <section class="verdict">
+    <div id="stamp" class="stamp"></div>
+    <div class="verdict-text">
+      <p class="verdict-file"><span id="verdict-file"></span> · checked for
+        <select id="verdict-preset" class="preset-switch" aria-label="Check against another destination"></select>
+        · steps for
+        <select id="verdict-editor" class="preset-switch" aria-label="Show the steps for another editing app"></select>
+      </p>
+      <h1 id="verdict-line" class="verdict-line" tabindex="-1"></h1>
+      <p id="verdict-sub" class="verdict-sub"></p>
+      <div class="verdict-actions">
+        <button id="fix-open" class="btn primary" type="button" hidden>Fix it for me</button>
+        <button id="again" class="btn ghost" type="button">Check another film</button>
+        <button id="save-report" class="btn ghost" type="button">Save report</button>
+        <button id="convert-open" class="btn ghost" type="button">Make a copy as…</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="fixed-banner" class="fixed-banner" hidden></section>
+
+  <section id="findings" class="findings"></section>
+
+  <details class="details">
+    <summary>Technical details</summary>
+    <div id="spec" class="spec"></div>
+  </details>
+</main>
+
+<!-- fix sheet -->
+<dialog id="fix-sheet" class="sheet" aria-labelledby="fix-title">
+  <form method="dialog" id="fix-form">
+    <h2 id="fix-title" class="sheet-title">Make a fixed copy</h2>
+    <p id="fix-where" class="sheet-note">Your original file is never changed. We save a new copy next to it and check it again.</p>
+    <div id="fix-list" class="fix-list"></div>
+    <p id="fix-output" class="sheet-note mono"></p>
+    <p id="fix-size" class="sheet-note fix-size" hidden><span id="fix-size-text"></span> <button id="fix-folder" class="link" type="button" hidden>Choose another folder</button></p>
+    <p id="fix-picture" class="sheet-note" hidden><span id="fix-picture-text"></span> <button id="fix-settings" class="link" type="button" hidden>Change</button></p>
+    <p id="fix-sound" class="sheet-note" hidden></p>
+    <div id="fix-unfixable" class="sheet-note" hidden></div>
+    <div class="sheet-actions">
+      <button value="cancel" class="btn ghost" type="submit">Not now</button>
+      <button id="fix-go" value="go" class="btn primary" type="submit">Make fixed copy</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- a copy in another format, whatever the findings -->
+<dialog id="convert-sheet" class="sheet" aria-labelledby="convert-title">
+  <form method="dialog" id="convert-form">
+    <h2 id="convert-title" class="sheet-title">Make a copy as…</h2>
+    <p class="sheet-note">Your original file is never changed. We save a copy in the format you pick and check it.</p>
+    <label class="field">
+      <span class="field-label">Picture format</span>
+      <select id="convert-video">
+        <option value="hevc">H.265 (HEVC): smallest, newer players only</option>
+        <option value="h264">H.264: small, plays everywhere</option>
+        <option value="prores-hq">ProRes 422 HQ: master quality, big files</option>
+        <option value="prores">ProRes 422: master quality, a bit smaller</option>
+        <option value="prores-lt">ProRes 422 LT: smaller, fine for most festivals</option>
+        <option value="dnxhr-hq">DNxHR HQ: Avid's equivalent of ProRes HQ</option>
+      </select>
+    </label>
+    <fieldset class="field" id="convert-quality-field">
+      <legend class="field-label">Quality <span class="field-sub">for H.264 and H.265</span></legend>
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="convert-quality" value="best"><span>Best</span></label>
+        <label><input type="radio" name="convert-quality" value="high"><span>High</span></label>
+        <label><input type="radio" name="convert-quality" value="smaller"><span>Smaller file</span></label>
+      </div>
+    </fieldset>
+    <p id="convert-output" class="sheet-note mono"></p>
+    <p id="convert-size" class="sheet-note fix-size" hidden><span id="convert-size-text"></span> <button id="convert-folder" class="link" type="button" hidden>Choose another folder</button></p>
+    <p id="convert-picture" class="sheet-note" hidden><span id="convert-picture-text"></span></p>
+    <p id="convert-sound" class="sheet-note" hidden></p>
+    <div class="sheet-actions">
+      <button value="cancel" class="btn ghost" type="submit">Not now</button>
+      <button id="convert-go" value="go" class="btn primary" type="submit">Make copy</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- how fixed copies are written -->
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+  <form method="dialog" id="settings-form">
+    <h2 id="settings-title" class="sheet-title">Settings</h2>
+    <h3 class="sheet-sub">Fixed copies</h3>
+    <p class="sheet-note">These only matter when a fix has to rewrite the picture or the sound. Anything a fix doesn't touch is copied exactly as it is.</p>
+
+    <label class="field">
+      <span class="field-label">Picture format</span>
+      <select id="set-video" name="video">
+        <option value="auto">Automatic: what the destination prefers</option>
+        <option value="prores-hq">ProRes 422 HQ: master quality, big files</option>
+        <option value="prores">ProRes 422: master quality, a bit smaller</option>
+        <option value="prores-lt">ProRes 422 LT: smaller, fine for most festivals</option>
+        <option value="dnxhr-hq">DNxHR HQ: Avid's equivalent of ProRes HQ</option>
+        <option value="h264">H.264: small, plays everywhere</option>
+        <option value="hevc">H.265 (HEVC): smallest, newer players only</option>
+      </select>
+    </label>
+    <p id="set-video-hint" class="field-hint"></p>
+
+    <fieldset class="field" id="set-quality-field">
+      <legend class="field-label">Quality <span class="field-sub">for H.264 and H.265</span></legend>
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="quality" value="best"><span>Best</span></label>
+        <label><input type="radio" name="quality" value="high"><span>High</span></label>
+        <label><input type="radio" name="quality" value="smaller"><span>Smaller file</span></label>
+      </div>
+    </fieldset>
+
+    <label class="field">
+      <span class="field-label">Sound format</span>
+      <select id="set-sound" name="sound">
+        <option value="auto">Automatic: the same kind as your file (uncompressed stays uncompressed)</option>
+        <option value="pcm">Uncompressed (24-bit PCM)</option>
+        <option value="aac">AAC 320 kb/s: much smaller</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">File type</span>
+      <select id="set-file-type" name="file_type">
+        <option value="auto">Automatic</option>
+        <option value="mov">QuickTime (.mov)</option>
+        <option value="mp4">MP4 (.mp4)</option>
+      </select>
+    </label>
+    <p id="set-file-hint" class="field-hint"></p>
+
+    <fieldset class="field">
+      <legend class="field-label">Save fixed copies</legend>
+      <label class="radio-line"><input type="radio" name="where" value="beside"> Next to the original</label>
+      <label class="radio-line"><input type="radio" name="where" value="folder"> In a folder: <span id="set-folder" class="mono"></span>
+        <button id="set-folder-pick" class="link" type="button">Choose…</button></label>
+    </fieldset>
+
+    <h3 class="sheet-sub">Graphics card</h3>
+    <label class="radio-line"><input type="checkbox" id="set-gpu"> Use the graphics card when it's faster</label>
+    <p class="field-hint">Preflight tries a few seconds both ways and only uses the graphics card if it clearly wins. For a fixed copy in H.264 or H.265, its picture also has to score as well as the processor's. If it struggles, the processor takes over.</p>
+
+    <div class="sheet-actions">
+      <button id="settings-reset" class="btn ghost" type="button">Back to automatic</button>
+      <button value="done" class="btn primary" type="submit">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- frame / sound preview at a timecode -->
+<dialog id="peek" class="sheet peek" aria-labelledby="peek-tc">
+  <form method="dialog">
+    <p id="peek-tc" class="mono peek-tc"></p>
+    <div class="peek-frame"><img id="peek-img" alt=""><span id="peek-loading">Grabbing the frame…</span></div>
+    <audio id="peek-audio" controls preload="auto"></audio>
+    <p id="peek-note" class="sheet-note"></p>
+    <div class="sheet-actions"><button class="btn ghost" type="submit">Close</button></div>
+  </form>
+</dialog>
+
+<template id="t-finding">
+  <article class="finding">
+    <header class="finding-head">
+      <span class="finding-mark" aria-hidden="true"></span>
+      <h3 class="finding-title"></h3>
+      <span class="finding-fixable" hidden>Fix can do this</span>
+    </header>
+    <p class="finding-detail"></p>
+    <p class="finding-why"></p>
+    <div class="finding-times"></div>
+    <details class="howto">
+      <summary></summary>
+      <ol class="howto-steps"></ol>
+    </details>
+  </article>
+</template>
+
+<script src="dev.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

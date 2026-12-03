@@ -1,0 +1,21 @@
+id = "cinema-screening"
+name = "Cinema screening (projector)"
+summary = "A file played straight on a cinema projector: 1.85 flat or 2.39 scope"
+source = "DCI frame sizes from the Digital Cinema Initiatives system specification, https://www.dcimovies.com/specification"
+notes = "For a cinema that plays your file on its own projector instead of a DCP. Projectors fill the screen with two frames: 1.85:1 flat (1998x1080 at 2K, 3996x2160 at 4K) and 2.39:1 scope (2048x858 at 2K, 4096x1716 at 4K). A 16:9 file, or one with black bars baked in, plays smaller than the screen. This isn't one cinema's published spec: ProRes preferred, DNxHR, H.264 and H.265 accepted, 24 or 25 fps, progressive, 48 kHz in stereo or 5.1, and -23 LUFS ±2 LU with a -1 dBTP true peak as for the festivals. Ask the cinema which frame rate and codec their player takes."
+
+[video]
+preferred_codecs = ["prores"]
+accepted_codecs = ["dnxhd", "h264", "hevc"]
+frame_rates = [24.0, 25.0]
+min_height = 1080
+progressive_only = true
+cinema_container = true
+
+[audio]
+target_lufs = -23.0
+tolerance_lu = 2.0
+max_true_peak_dbtp = -1.0
+sample_rates = [48000]
+accepted_layouts = ["stereo", "5.1", "5.1(side)"]
+accepted_codecs = []

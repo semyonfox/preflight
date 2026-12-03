@@ -1,0 +1,101 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Preflight",
+  "version": "0.1.0",
+  "identifier": "ie.semyon.preflight",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Preflight",
+        "width": 980,
+        "height": 880,
+        "minWidth": 560,
+        "minHeight": 600,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "appimage",
+      "deb"
+    ],
+    "license": "MIT",
+    "category": "Video",
+    "shortDescription": "Check a film export before you send it to a festival",
+    "fileAssociations": [
+      {
+        "ext": [
+          "mov"
+        ],
+        "mimeType": "video/quicktime",
+        "name": "QuickTime movie",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "mp4"
+        ],
+        "mimeType": "video/mp4",
+        "name": "MPEG-4 video",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "m4v"
+        ],
+        "mimeType": "video/x-m4v",
+        "name": "MPEG-4 video",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "mkv"
+        ],
+        "mimeType": "video/x-matroska",
+        "name": "Matroska video",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "webm"
+        ],
+        "mimeType": "video/webm",
+        "name": "WebM video",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "mxf"
+        ],
+        "mimeType": "application/mxf",
+        "name": "MXF video",
+        "role": "Viewer"
+      }
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "ffmpeg"
+        ],
+        "desktopTemplate": "linux/preflight.desktop"
+      }
+    }
+  }
+}

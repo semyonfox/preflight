@@ -1,0 +1,925 @@
+# how to fix each finding by hand, per editing app. keys are CheckId in
+# kebab-case. every list is short on purpose: the reader is mid-deadline and
+# wants the menu path, not a lesson. menu names follow DaVinci Resolve 19/20,
+# Premiere Pro 2024+, Final Cut Pro 11 and CapCut desktop; when a path is
+# version dependent the step says so instead of guessing
+
+[video-codec]
+resolve = [
+  "Export in the codec the card asks for. A festival master usually wants ProRes 422 HQ, an online screener H.264.",
+  "For ProRes: go to the Deliver page, pick Custom Export, then set Format to QuickTime and Codec to Apple ProRes 422 HQ.",
+  "If ProRes isn't in the list on your machine and the card lists DNxHD, pick DNxHR HQX instead. Otherwise use the Fix button here.",
+  "For H.264: on the Deliver page pick Custom Export, then set Format to MP4 and Codec to H.264.",
+]
+premiere = [
+  "Export in the codec the card asks for. A festival master usually wants ProRes 422 HQ, an online screener H.264.",
+  "For ProRes: open the Export tab (File > Export > Media), set Format to QuickTime, then under Video set Video Codec to Apple ProRes 422 HQ.",
+  "For H.264: in the Export tab set Format to H.264.",
+]
+finalcut = [
+  "Export in the codec the card asks for. A festival master usually wants ProRes 422 HQ, an online screener H.264.",
+  "File > Share > Master File. In Settings, set Format to Video and Audio, then Video codec to Apple ProRes 422 HQ for ProRes or H.264 Better Quality for H.264.",
+]
+capcut = [
+  "CapCut can't export ProRes. In the Export window set Codec to H.264 and Bit rate to Higher.",
+  "If the card asks for ProRes, export H.264 that way, then use the Fix button here to convert it.",
+]
+other = [
+  "Export in the codec the card asks for: QuickTime (.mov) with Apple ProRes 422 HQ for a festival master, or MP4 with H.264 for an online screener.",
+  "If your app can't make that codec, export the best H.264 it can and use the Fix button here to convert it.",
+]
+
+[frame-rate]
+resolve = [
+  "If it's 23.976 and the festival wants 24 (or 29.97 and 30), click Fix here: it makes the 0.1% speed change labs make anyway.",
+  "Resolve renders at the timeline's frame rate, so the timeline itself has to change.",
+  "Media Pool: right-click > Timelines > Create New Timeline, untick Use Project Settings, and on the Format tab set Timeline Frame Rate to the rate the festival wants.",
+  "Copy everything from your old timeline (Ctrl/Cmd+A, Ctrl/Cmd+C) and paste it into the new one, then export from there.",
+  "Check motion afterwards: going between 25 and 24 makes clips play slightly faster or slower.",
+]
+premiere = [
+  "Sequence > Sequence Settings > Timebase: set the rate the festival wants.",
+  "In the Export tab, under Video, untick Match Source and set Frame Rate to the same value.",
+]
+finalcut = [
+  "Final Cut sets the frame rate when a project is created.",
+  "File > New > Project, click Use Custom Settings and set Rate, then copy your edit into the new project and share from there.",
+]
+capcut = [
+  "In the Export window set Frame rate to the rate the festival wants (24 or 25 for most festivals).",
+]
+other = [
+  "If it's 23.976 and the festival wants 24, click Fix here: it makes the 0.1% speed change labs make anyway.",
+  "Otherwise set the timeline or sequence frame rate to what the festival asks for, then export at that same rate.",
+  "Avoid letting the export convert it: a 30 fps edit forced to 25 fps stutters.",
+]
+
+[resolution]
+resolve = [
+  "Deliver page > Video: set Resolution to 1920x1080 (HD) or 3840x2160 (UHD).",
+  "If your timeline is smaller than that, change it in Project Settings > Master Settings > Timeline Resolution. Scaling up won't add detail, so go back to the original footage if you can.",
+]
+premiere = [
+  "Export tab > Video: set Frame Size to 1920x1080 or larger.",
+  "If the sequence itself is smaller, change it in Sequence > Sequence Settings > Frame Size.",
+]
+finalcut = [
+  "Select the project, open the Inspector and click Modify, then set Format to 1080p HD or 4K.",
+]
+capcut = [
+  "In the Export window set Resolution to 1080p or 4K.",
+]
+other = [
+  "Export at 1920x1080 or larger. If the original footage is smaller, scaling up meets the rule but won't look sharper.",
+]
+
+[interlaced]
+resolve = [
+  "Project Settings > Master Settings: use a progressive timeline format (1080p, not 1080i).",
+  "On the Deliver page, under Video > Advanced Settings, make sure Field rendering is off.",
+]
+premiere = [
+  "Sequence > Sequence Settings > Fields: choose No Fields (Progressive Scan).",
+  "Export tab > Video: set Field Order to Progressive.",
+]
+finalcut = [
+  "Select the project, Inspector > Modify, and pick a progressive format (1080p, not 1080i).",
+]
+capcut = [
+  "CapCut exports progressive video. If the file came from somewhere else, use the Fix button here.",
+]
+other = [
+  "Export as progressive (the p in 1080p). If the footage itself was shot interlaced, the Fix button can deinterlace it.",
+]
+
+[audio-codec]
+resolve = [
+  "Deliver page > Audio tab: set Codec to Linear PCM, Bit Depth to 24 and Sample Rate to 48000.",
+]
+premiere = [
+  "In the Export tab set Format to QuickTime, then under Audio set Audio Codec to Uncompressed, Sample Rate to 48000 Hz and Sample Size to 24 bit.",
+]
+finalcut = [
+  "Share > Master File with a ProRes video codec writes uncompressed audio automatically.",
+]
+capcut = [
+  "CapCut only exports compressed (AAC) audio. Use the Fix button here to turn it into uncompressed PCM.",
+]
+other = [
+  "Export audio as uncompressed PCM (also called Linear PCM or WAV-style), 24 bit, 48 kHz.",
+]
+
+[sample-rate]
+resolve = [
+  "Deliver page > Audio tab: set Sample Rate to 48000.",
+]
+premiere = [
+  "Export tab > Audio: set Sample Rate to 48000 Hz.",
+]
+finalcut = [
+  "Select the project, Inspector > Modify, and set Audio Sample Rate to 48kHz.",
+]
+capcut = [
+  "CapCut picks the sample rate itself. Use the Fix button here to resample to 48 kHz.",
+]
+other = [
+  "Set the export sample rate to 48 kHz (48000 Hz). Film and TV use 48 kHz. 44.1 kHz is for music.",
+]
+
+[channel-layout]
+resolve = [
+  "Deliver page > Audio tab: set Output Track 1 to Bus 1 (Stereo) or your 5.1 bus.",
+  "If the mix bus is the wrong format, change it on the Fairlight page: Fairlight > Bus Format.",
+]
+premiere = [
+  "Export tab > Audio: set Channels to Stereo, or 5.1 for a surround mix.",
+]
+finalcut = [
+  "Select the project, Inspector > Modify, and set Audio Channels to Stereo or Surround.",
+]
+capcut = [
+  "CapCut exports stereo. If the file says otherwise, use the Fix button here.",
+]
+other = [
+  "Export the mix as stereo, or 5.1 if you made a surround mix.",
+]
+
+[subtitles]
+resolve = [
+  "Deliver page > Video > Subtitle Settings: tick Export Subtitle and set Format to Burn into video.",
+  "If the festival asks for a separate file instead, choose Export as a separate file and pick SRT.",
+]
+premiere = [
+  "Export tab > Captions: set Export Options to Burn Captions Into Video.",
+  "If the festival asks for a separate file instead, choose Create Sidecar File and pick SubRip Subtitle Format (.srt).",
+]
+finalcut = [
+  "File > Share > Master File, then in the Roles tab set Burn in captions to your subtitle role.",
+  "If the festival asks for a separate file instead, use File > Export Captions and pick SRT.",
+]
+capcut = [
+  "Put the subtitles on the timeline as captions or text. CapCut draws them into the picture when it exports.",
+]
+other = [
+  "Burn the subtitles into the picture in your export settings, or send them as an .srt file if the festival asks for one.",
+]
+
+[clipping]
+resolve = [
+  "If the card says Clipped before the mix, the sound was already broken when it was recorded, and turning it down won't help. Use a de-clip tool (iZotope RX, Audacity's Clip Fix) or another take.",
+  "Otherwise jump to each timecode listed. On the Edit page, red tops on the clip waveform show where the sound hits the ceiling.",
+  "Turn those clips down (Inspector > Audio > Volume) so the mix stops hitting the ceiling.",
+]
+premiere = [
+  "If the card says Clipped before the mix, the sound was already broken when it was recorded, and lowering it won't help. Use Edit in Adobe Audition and its DeClipper, another de-clip tool, or replace the line.",
+  "Otherwise jump to each timecode listed and lower the clip gain (right-click > Audio Gain) until the meters stop hitting red.",
+]
+finalcut = [
+  "If the card says Clipped before the mix, the waveform won't show red and lowering won't help. The recording itself is clipped, so use a de-clip tool or replace the line.",
+  "Otherwise jump to each timecode listed. Red on the clip waveform means it is too loud: lower the clip volume in the Audio Inspector.",
+]
+capcut = [
+  "If the card says Clipped before the mix, the recording itself is clipped and lowering it won't help. Replace the line or repair it in a dedicated audio app.",
+  "Otherwise jump to each timecode listed, select the clip and lower its Volume in the Audio panel.",
+]
+other = [
+  "If the card says Clipped before the mix, the recording itself is clipped and lowering it won't help. Use a de-clip tool or another take.",
+  "Otherwise lower the volume of the clips at the timecodes listed until they stop hitting the top of the meter.",
+]
+
+[true-peak]
+resolve = [
+  "Fairlight page > Mixer: on the main bus (Bus 1), click an Effects slot > Fairlight FX > Limiter.",
+  "Set its ceiling about 0.5 dB below the limit we show (e.g. -1.5 dB for a -1 dBTP limit), since that limiter catches samples, not the in-between peaks.",
+  "Or click Fix here: it applies a true-peak limiter without touching the picture.",
+]
+premiere = [
+  "Window > Audio Track Mixer: on the Mix track add Amplitude and Compression > Hard Limiter.",
+  "Set Maximum Amplitude about 0.5 dB below the limit we show.",
+  "Or in the Export tab, under Effects, turn on Loudness Normalization and set Max True Peak Level.",
+]
+finalcut = [
+  "Select the whole timeline and make a compound clip (Option+G), then add Effects > Audio > Levels > Limiter to it.",
+  "Set Output Level about 0.5 dB below the limit we show.",
+]
+capcut = [
+  "Lower the volume of the loudest clips a little, or use the Fix button here.",
+]
+other = [
+  "Put a limiter on the master output set about 0.5 dB under the limit, or use the Fix button here.",
+]
+
+[loudness]
+resolve = [
+  "If the card says No measurable loudness, the sound didn't make it into the export. On the Deliver page open the Audio tab, tick Export Audio and check it uses your main bus.",
+  "Otherwise the easiest way is to click Fix here. It adjusts the whole mix to the target and leaves the picture untouched.",
+  "By hand: Project Settings > Fairlight, set Target Loudness Level to the target we show, then play the film on the Fairlight page and watch the Loudness meter's Integrated value.",
+  "Raise or lower the main bus fader by the dB we show, then add a Limiter on the bus if the peaks go too high.",
+]
+premiere = [
+  "If the card says No measurable loudness, the sound didn't make it into the export. In the Export tab check Audio is switched on, and check no tracks are muted in the sequence.",
+  "Otherwise the easiest way is to click Fix here.",
+  "By hand: Export tab > Effects > Loudness Normalization. Set Loudness Standard to ITU BS.1770-3, Target Loudness to the target we show, and Max True Peak Level to the limit.",
+]
+finalcut = [
+  "If the card says No measurable loudness, the sound didn't make it into the export. In Share > Master File check Format is Video and Audio, and check no clips or roles are muted.",
+  "Otherwise the easiest way is to click Fix here. Final Cut has no loudness normaliser built in.",
+  "By hand: make a compound clip of the whole film, add Effects > Audio > Metering > MultiMeter, play it through and adjust the compound clip volume until LU-I matches the target.",
+]
+capcut = [
+  "If the card says No measurable loudness, the sound didn't make it into the export. Check the clips aren't muted and export again.",
+  "Otherwise the easiest way is to click Fix here.",
+  "CapCut's Audio panel may offer a Loudness normalization option depending on your version, but it doesn't let you choose the festival's target.",
+]
+other = [
+  "If the card says No measurable loudness, the sound didn't make it into the export. Check audio export is turned on and no tracks are muted.",
+  "Otherwise click Fix here, or use your app's loudness meter to bring the whole film to the target we show.",
+]
+
+[silent-channel]
+resolve = [
+  "If one side is silent for the whole film, it's usually a mono recording that only landed on that side.",
+  "Edit page: select those clips, right-click > Clip Attributes > Audio, set Format to Mono and pick the channel that has sound. Or click Fix here to copy the working side into the silent one.",
+  "If the surrounds are silent, route the surround tracks to the 5.1 bus on the Fairlight page, or deliver the mix as stereo.",
+  "If a channel drops out partway, jump to the timecodes listed and look for a muted track, a disabled channel or a sudden pan change.",
+]
+premiere = [
+  "If one side is silent for the whole film, select the clips and add Effects > Audio Effects > Fill Right with Left (or Fill Left with Right, whichever side has sound). Or click Fix here.",
+  "If the surrounds are silent, check the sequence audio is set to 5.1 and the surround tracks are routed to it, or deliver the mix as stereo.",
+  "If a channel drops out partway, jump to the timecodes listed and look for a muted track, a disabled channel or a sudden pan change.",
+]
+finalcut = [
+  "If one side is silent for the whole film, select the clip, open the Audio Inspector, and under Audio Configuration switch Stereo to Dual Mono, then untick the silent channel. Or click Fix here.",
+  "If the surrounds are silent, pan the surround clips with the Surround Panner in the Audio Inspector, or deliver the mix as stereo.",
+  "If a channel drops out partway, jump to the timecodes listed and look for a muted role, a disabled channel or a sudden pan change.",
+]
+capcut = [
+  "If one side is silent for the whole film, click Fix here. CapCut has no per-channel controls.",
+  "If a channel drops out partway, jump to the timecodes listed and replace that piece of sound, for example from the original recording.",
+  "CapCut only exports stereo, so silent surrounds come from another app. Deliver the stereo mix instead.",
+]
+other = [
+  "If one side is silent for the whole film, copy the channel with sound into the silent one (often called fill left/right or mono), or click Fix here.",
+  "If the surrounds are silent, route the surround tracks to the 5.1 output, or deliver the mix as stereo.",
+  "If a channel drops out partway, jump to the timecodes listed and look for a muted track, a disabled channel or a sudden pan change.",
+]
+
+[channel-correlation]
+resolve = [
+  "If the card says out of phase, one side is upside down (polarity flipped). On mono speakers, like phones or some cinemas, the sound cancels out.",
+  "Click Fix here to flip the right side back. Or on the Edit page right-click the clip > Clip Attributes > Audio and set Format to Mono using the first channel only.",
+  "If the card says partial phase cancellation, look for two mics on the same source out of alignment, or a stereo widener on the bus. Nudge or flip the offending track until the mix holds up in mono.",
+  "If the card says out of phase in places, jump to each timecode listed and find the clip with a stereo widener or one side flipped, then take the widener off or flip that side back.",
+]
+premiere = [
+  "If the card says out of phase, click Fix here, or add Effects > Audio Effects > Fill Right with Left to the affected clips.",
+  "If the card says partial phase cancellation, look for two mics on the same source out of alignment, or a stereo widener on the mix. Nudge or flip the offending track until the mix holds up in mono.",
+  "If the card says out of phase in places, jump to each timecode listed and find the clip with a stereo widener or an Invert effect on it.",
+]
+finalcut = [
+  "If the card says out of phase, click Fix here. Or open the Audio Inspector, switch Audio Configuration to Dual Mono and untick one channel.",
+  "If the card says partial phase cancellation, look for two mics on the same source out of alignment, or a stereo widener on the mix. Nudge or flip the offending clip until the mix holds up in mono.",
+  "If the card says out of phase in places, jump to each timecode listed and find the clip with a stereo widener or one channel flipped.",
+]
+capcut = [
+  "If the card says out of phase, click Fix here.",
+  "If the card says partial phase cancellation, look for two recordings of the same sound playing at once, slightly out of step, and mute one of them.",
+  "If the card says out of phase in places, jump to each timecode listed and replace the sound or music there with another copy.",
+]
+other = [
+  "If the card says out of phase, one side of the recording is flipped, usually by a wiring or mic mistake. Use only one side, or click Fix here.",
+  "If the card says partial phase cancellation, look for two mics on the same source out of alignment, or a stereo widener. Line them up until the mix holds up in mono.",
+  "If the card says out of phase in places, jump to each timecode listed and find the clip with a stereo widener or one side flipped.",
+]
+
+[channel-balance]
+resolve = [
+  "Fairlight page > Mixer: check the Pan control on each track. Dialogue should sit in the centre.",
+  "If the whole film leans the same way, Fix here can turn the quieter side up instead.",
+]
+premiere = [
+  "Window > Audio Track Mixer: set each track's pan to centre (0) unless it's meant to be off to one side.",
+  "If the whole film leans the same way, Fix here can turn the quieter side up instead.",
+]
+finalcut = [
+  "Audio Inspector: set Pan Mode to None (or check the Pan Amount) on clips that lean to one side.",
+  "If the whole film leans the same way, Fix here can turn the quieter side up instead.",
+]
+capcut = [
+  "Check the clips at the start of the film: if one sounds louder on one side, the recording itself is unbalanced. Click Fix here only if it's a stereo track that should be centred.",
+]
+other = [
+  "Check track panning. Dialogue usually belongs in the centre.",
+  "If the whole film leans the same way, Fix here can turn the quieter side up instead.",
+]
+
+[one-sided]
+resolve = [
+  "Usually a mic recorded on one channel of a stereo clip, or a clip panned to one side.",
+  "Edit page: find each timecode, right-click the clip > Clip Attributes > Audio, set Format to Mono and pick the channel with the voice. It then plays in both speakers.",
+  "If it's a panned clip, Fairlight page > Mixer: set that track's Pan back to the centre.",
+  "When the quiet side is only room tone, Fix here can play those stretches in the middle instead.",
+]
+premiere = [
+  "Find each timecode and select the clip. Clip > Modify > Audio Channels, then set both channels to the source channel with the voice.",
+  "Or add Effects > Audio Effects > Fill Left with Right (or Fill Right with Left) to the clip.",
+  "If it's a panned clip, set its pan back to 0 in the Audio Track Mixer or Effect Controls.",
+  "When the quiet side is only room tone, Fix here can play those stretches in the middle instead.",
+]
+finalcut = [
+  "Find each timecode and select the clip. Audio Inspector > Audio Configuration: switch Stereo to Dual Mono and untick the quiet channel.",
+  "If it's a panned clip, set Pan Mode to None in the Audio Inspector.",
+  "When the quiet side is only room tone, Fix here can play those stretches in the middle instead.",
+]
+capcut = [
+  "CapCut has no per-channel controls. When the quiet side is only room tone, click Fix here.",
+  "Otherwise fix the clip in the app it was recorded or mixed in, then bring it back in.",
+]
+other = [
+  "Find each timecode and check the clip there: use only the channel with the voice (mono) or pan it to the centre.",
+  "When the quiet side is only room tone, Fix here can play those stretches in the middle instead.",
+]
+
+[surround]
+resolve = [
+  "Fairlight page > Mixer: check each track's panner. Dialogue belongs in the centre channel, and only low rumble belongs in the LFE.",
+]
+premiere = [
+  "Window > Audio Track Mixer: check each track's 5.1 panner and the LFE send.",
+]
+finalcut = [
+  "Audio Inspector: set Pan Mode to the surround preset you want and check the LFE level.",
+]
+capcut = [
+  "CapCut doesn't do surround. Export stereo instead.",
+]
+other = [
+  "Check your 5.1 panning: dialogue in the centre, only low effects in the LFE. If unsure, deliver stereo.",
+]
+
+[dropouts]
+resolve = [
+  "Jump to each timecode listed and listen. A short silent hole usually means a gap between two audio clips or a missing piece of a clip.",
+  "On the Edit page, extend the clip across the gap, crossfade over it, or lay room tone under it.",
+  "If the level dips rather than going silent, patch that moment from another take or the backup recording.",
+]
+premiere = [
+  "Jump to each timecode listed and listen. A short silent hole usually means a gap between two audio clips or a missing piece of a clip.",
+  "Extend the clip across the gap, add a Constant Power crossfade over it, or lay room tone under it.",
+  "If the level dips rather than going silent, patch that moment from another take or the backup recording.",
+]
+finalcut = [
+  "Jump to each timecode listed and listen. Fill the hole by extending the clip, crossfading over it or adding room tone underneath.",
+  "If the level dips rather than going silent, patch that moment from another take or the backup recording.",
+]
+capcut = [
+  "Jump to each timecode listed and listen. Extend the clip or add background sound under the gap.",
+  "If the level dips rather than going silent, replace that moment from another take.",
+]
+other = [
+  "Jump to each timecode listed and listen. Fill the hole with the missing audio or room tone.",
+  "If the level dips rather than going silent, patch that moment from another take or the backup recording.",
+]
+
+[black-frames]
+resolve = [
+  "Jump to the timecode on the Edit page. A gap between clips renders as black.",
+  "Right-click the gap > Ripple Delete, or put the missing clip back.",
+  "If the black is at the start or end, trim it to a second or two, or set Render to In/Out Range on the Deliver page to skip it.",
+]
+premiere = [
+  "Jump to the timecode. Close the gap with Sequence > Close Gap, or right-click the gap > Ripple Delete.",
+  "If the black is at the start or end, trim it to a second or two, or set Range to Source In/Out in the Export tab to skip it.",
+]
+finalcut = [
+  "Jump to the timecode. Select the gap clip and delete it, or put the missing clip back.",
+  "If the black is at the start or end, trim it to a second or two, or mark a range with I and O before you share to skip it.",
+]
+capcut = [
+  "Jump to the timecode and close the gap between clips.",
+  "If the black is at the start or end, trim it to a second or two.",
+]
+other = [
+  "Black in the middle of a film is usually a gap in the timeline or an offline clip. Close it or relink the clip.",
+  "If the black is at the start or end, trim it to a second or two, or export only the part with picture.",
+]
+
+[bitrate]
+resolve = [
+  "Deliver page > Video: with H.264 or H.265, change Quality from Automatic to Restrict to and enter at least 20000 Kb/s for 1080p, or 50000 Kb/s for 4K.",
+  "Better still for a festival, export ProRes 422 HQ instead.",
+  "If the card says ProRes Proxy, set Codec to Apple ProRes 422 HQ instead.",
+]
+premiere = [
+  "Export tab > Video > Bitrate Settings: set Bitrate Encoding to VBR, 2 pass and Target Bitrate to at least 20 Mbps for 1080p (50 for 4K).",
+  "If the card says ProRes Proxy, set Video Codec to Apple ProRes 422 HQ instead.",
+]
+finalcut = [
+  "Share > Master File: set Video codec to H.264 Better Quality, or Apple ProRes 422 HQ for a festival master.",
+  "If the card says ProRes Proxy, set Video codec to Apple ProRes 422 HQ instead.",
+]
+capcut = [
+  "In the Export window set Bit rate to Higher, or Customize and enter at least 20000 kbps for 1080p.",
+  "If the card says ProRes Proxy, the file came from another app. Export it again from there as ProRes 422 HQ.",
+]
+other = [
+  "Export again at a higher bitrate: at least 20 Mbps for 1080p H.264, or use ProRes. Converting the file you have won't bring the lost detail back.",
+  "If the card says ProRes Proxy, export ProRes 422 HQ instead.",
+]
+
+[audio-bitrate]
+resolve = [
+  "Deliver page > Audio: set Codec to AAC and Data Rate to 320 Kb/s, or pick Linear PCM if you're exporting a QuickTime file.",
+  "Converting the file you have won't bring the lost detail back, so export it again.",
+]
+premiere = [
+  "Export tab > Audio: set Audio Codec to AAC and Bitrate to 320 kbps.",
+  "Converting the file you have won't bring the lost detail back, so export it again.",
+]
+finalcut = [
+  "Share with File > Share > Master File rather than a web or device preset. Master File keeps the sound at full quality.",
+  "Converting the file you have won't bring the lost detail back, so share it again.",
+]
+capcut = [
+  "Export again straight from CapCut, not through a converter or messaging app. Those squash the sound.",
+  "Converting the file you have won't bring the lost detail back.",
+]
+other = [
+  "Export again with the sound as AAC at 320 kb/s, or uncompressed PCM if the file type allows it.",
+  "Converting the file you have won't bring the lost detail back.",
+]
+
+[color-tags]
+resolve = [
+  "Project Settings > Color Management: set Output Color Space to Rec.709 Gamma 2.4.",
+  "Deliver page > Video > Advanced Settings: set Color Space Tag to Rec.709 and Gamma Tag to Rec.709 (or Same as Project).",
+  "If the card says the colour isn't labelled on an HD or 4K film, you can also click Fix here. It writes the tags without re-encoding the picture.",
+]
+premiere = [
+  "Sequence > Sequence Settings: set Working Color Space to Rec. 709, then export again.",
+  "If the card says the colour isn't labelled on an HD or 4K film, you can also click Fix here. It writes the tags without re-encoding the picture.",
+]
+finalcut = [
+  "Library Inspector > Modify Settings: set Color Processing to Standard, and make sure the project's Color Space is Rec. 709. Then share again.",
+  "If the card says the colour isn't labelled on an HD or 4K film, you can also click Fix here. It writes the tags without re-encoding the picture.",
+]
+capcut = [
+  "In the Export window set Color space to SDR Rec.709 (on older versions, turn HDR off).",
+  "If the card says the colour isn't labelled on an HD or 4K film, click Fix here. It writes the tags without re-encoding the picture.",
+]
+other = [
+  "Export as standard Rec.709 (SDR) colour.",
+  "If the card says the colour isn't labelled on an HD or 4K film, you can also click Fix here to add the missing tags without re-encoding.",
+]
+
+[hdr]
+resolve = [
+  "Project Settings > Color Management: set Output Color Space to Rec.709 Gamma 2.4 and grade for SDR.",
+  "Only deliver HDR if the festival asked for it and gave you its specs.",
+]
+premiere = [
+  "Sequence > Sequence Settings: set Working Color Space to Rec. 709, and in the Export tab turn off any HDR output.",
+]
+finalcut = [
+  "Select the project, Inspector > Modify, and set Color Space to Standard - Rec. 709.",
+]
+capcut = [
+  "Turn off any HDR or 10-bit option in the Export window (it depends on your version and device).",
+]
+other = [
+  "Export in SDR (Rec.709) unless the festival asked for HDR. HDR played on a normal projector looks grey and flat.",
+]
+
+[video-range]
+resolve = [
+  "Deliver page > Video > Advanced Settings: set Data Levels to Video (or Auto).",
+]
+premiere = [
+  "Re-export from a Rec. 709 sequence. If the source clips were full range, set that in Modify > Interpret Footage > Color Management.",
+]
+finalcut = [
+  "Re-share with Master File. Full-range files usually come from screen recorders or phones, not from Final Cut.",
+]
+capcut = [
+  "Re-export, or click Fix here to convert the picture to standard video levels.",
+]
+other = [
+  "Export with video (limited) levels, not full range, or click Fix here.",
+]
+
+[video-levels]
+resolve = [
+  "If the card says the levels look like full range or the picture looks washed out, check data levels before grading anything. Deliver page > Video > Advanced Settings: set Data Levels to Video, and check the source clips' Clip Attributes > Video > Data Levels is Auto or Video.",
+  "Otherwise open the Waveform scope on the Color page and go to the timecodes listed. Bring highlights below the top line and shadows above the bottom line.",
+  "Deliver page > Video > Advanced Settings: untick Retain sub-black and super-white data.",
+]
+premiere = [
+  "If the card says the levels look like full range or the picture looks washed out, check the source clips before grading anything: right-click > Modify > Interpret Footage and look at the colour settings.",
+  "Otherwise go to the timecodes listed and check Lumetri Scopes. Lower highlights and lift shadows, or add Effects > Video Effects > Color Correction > Video Limiter to an adjustment layer.",
+]
+finalcut = [
+  "If the card says the levels look like full range or the picture looks washed out, the levels were converted twice, often by a converter app. Share again straight from Final Cut before grading anything.",
+  "Otherwise go to the timecodes listed and open the Video Scopes (Waveform). Adjust Color Board or Color Wheels so nothing goes past the top or bottom.",
+]
+capcut = [
+  "If the card says the levels look like full range or the picture looks washed out, the levels were converted twice, often by a converter app. Export again straight from CapCut before changing any colours.",
+  "Otherwise go to the timecodes listed and lower Brightness or Highlights a little in Adjust.",
+]
+other = [
+  "If the card says the levels look like full range or the picture looks washed out, the levels were converted twice, often by a full-range or data-levels setting. Check your export and clip settings before grading anything.",
+  "Otherwise some shots go brighter than white or darker than black. Pull them back into range with your colour tools.",
+]
+
+[variable-frame-rate]
+resolve = [
+  "Usually phone or screen-recording footage. Convert those clips to a constant frame rate (HandBrake: Video > Framerate > Constant) before editing, then export again.",
+  "Or click Fix here: it converts the finished file to a constant rate.",
+]
+premiere = [
+  "Usually phone or screen-recording footage. Export always writes a constant rate, so this file probably came from another app or a screen recorder.",
+  "Click Fix here, or re-export from Premiere.",
+]
+finalcut = [
+  "Final Cut exports a constant rate. This file probably came from another app. Click Fix here or re-share from Final Cut.",
+]
+capcut = [
+  "Click Fix here. CapCut and phone apps sometimes write a variable rate.",
+]
+other = [
+  "Click Fix here to convert to a constant frame rate. Festivals and labs need one rate for the whole film.",
+]
+
+[audio-video-length]
+resolve = [
+  "Deliver page: make sure Render is set to Entire Timeline, and check the audio and video end at the same point on the Edit page.",
+]
+premiere = [
+  "Check the end of the sequence: trim the audio and video so they stop together, and export the whole sequence (Range: Entire Source).",
+]
+finalcut = [
+  "Check the end of the project: trim the audio and video so they stop together.",
+]
+capcut = [
+  "Check the end of the timeline: trim the music or video so they stop together.",
+]
+other = [
+  "Trim the audio and video so they end together, then export again.",
+]
+
+[pixel-aspect]
+resolve = [
+  "Project Settings > Master Settings: set Pixel aspect ratio to Square.",
+  "Deliver page > Video > Advanced Settings: set Pixel Aspect Ratio to Square.",
+]
+premiere = [
+  "Sequence > Sequence Settings: set Pixel Aspect Ratio to Square Pixels (1.0).",
+  "Export tab > Video: set Pixel Aspect Ratio to Square Pixels.",
+]
+finalcut = [
+  "Select the project, Inspector > Modify: pick a standard HD or 4K format, which uses square pixels.",
+]
+capcut = [
+  "Click Fix here.",
+]
+other = [
+  "Export with square pixels (pixel aspect 1.0). Non-square pixels make some players stretch the picture.",
+]
+
+[combing]
+resolve = [
+  "The footage was shot or converted interlaced. Select the clips in the Media Pool, right-click > Clip Attributes > Video, and tick Enable Deinterlacing.",
+  "Or click Fix here to deinterlace the finished file.",
+]
+premiere = [
+  "Right-click the clip > Field Options > Always Deinterlace, or click Fix here.",
+]
+finalcut = [
+  "Select the clip, Info Inspector > Settings view, set Field Dominance Override to Upper First (Lower First for SD) and tick Deinterlace, or click Fix here.",
+]
+capcut = [
+  "Click Fix here.",
+]
+other = [
+  "Deinterlace the source clips in your editor, or click Fix here.",
+]
+
+[hum]
+resolve = [
+  "Easiest: click Fix here. It notches out the hum and leaves the rest of the sound alone.",
+  "By hand: on the Fairlight page, add Fairlight FX > De-Hummer to the dialogue tracks and set the frequency to the one we show (50 Hz in Ireland and the UK, 60 Hz in the US).",
+]
+premiere = [
+  "Easiest: click Fix here.",
+  "By hand: add Effects > Audio Effects > Noise Reduction/Restoration > DeHummer to the affected clips and pick 50 or 60 Hz.",
+]
+finalcut = [
+  "Easiest: click Fix here.",
+  "By hand: select the clips, open the Audio Inspector, tick Hum Removal under Audio Enhancements and choose 50 or 60 Hz.",
+]
+capcut = [
+  "Easiest: click Fix here. CapCut's noise reduction doesn't target hum well.",
+]
+other = [
+  "Click Fix here, or use your app's de-hum or hum removal filter set to the frequency we show.",
+]
+
+[orientation]
+resolve = [
+  "Picture stored turned: click Fix here, or export it again from Resolve, which writes the picture upright.",
+  "Vertical film: File > Project Settings > Master Settings, set Timeline resolution to 1920 x 1080 HD, then reframe each clip with Zoom and Position in the Inspector.",
+]
+premiere = [
+  "Picture stored turned: click Fix here, or export it again from Premiere, which writes the picture upright.",
+  "Vertical film: Sequence > Sequence Settings, set Frame Size to 1920 x 1080, then reframe each clip with Scale and Position in Effect Controls.",
+]
+finalcut = [
+  "Picture stored turned: click Fix here, or share it again from Final Cut, which writes the picture upright.",
+  "Vertical film: select the project, click Modify in the Inspector and set the format to 1080p HD, then reframe clips with Transform.",
+]
+capcut = [
+  "Picture stored turned: click Fix here.",
+  "Vertical film: click Ratio under the player, pick 16:9, then drag each clip in the player until it fills the frame.",
+]
+other = [
+  "Picture stored turned: click Fix here, or export it again from your editor.",
+  "Vertical film: re-frame the edit on a 16:9 timeline (1920 x 1080), or check the festival takes vertical films and how.",
+]
+
+[frame-size]
+resolve = [
+  "Click Fix here, or on the Deliver page under Video set Resolution to 1920 x 1080.",
+  "If the timeline itself is an odd size, change it in File > Project Settings > Master Settings > Timeline resolution.",
+]
+premiere = [
+  "Click Fix here, or in the Export tab under Video untick Match Source and set Frame Size to 1920 x 1080.",
+]
+finalcut = [
+  "Odd sizes come from a custom project format. Select the project, click Modify in the Inspector and pick a standard format such as 1080p HD.",
+]
+capcut = [
+  "In the Export window set Resolution to 1080p or 4K rather than a custom size.",
+]
+other = [
+  "Export at a standard size such as 1920 x 1080 or 3840 x 2160, or click Fix here.",
+]
+
+[playback]
+resolve = [
+  "On the Deliver page choose Custom Export, Format MP4, Codec H.264.",
+  "If Encoding Profile is shown, set it to High, not High 10 or High 4:2:2.",
+]
+premiere = [
+  "In the Export tab set Format to H.264.",
+  "Under Video > Encoding Settings set Profile to High, not High 10 or High 4:2:2.",
+]
+finalcut = [
+  "File > Share > Master File, then in Settings set Video codec to H.264 Better Quality. It's always the kind that plays everywhere.",
+]
+capcut = [
+  "In the Export window keep Codec on H.264 and turn HDR off.",
+]
+other = [
+  "Export H.264 with the High profile at 8-bit 4:2:0 (the normal setting), or click Fix here.",
+]
+
+[sound-sync]
+resolve = [
+  "Export from the Deliver page with video and audio in one file, rather than joining separate files in another tool.",
+  "If the file came straight from a camera or screen recorder, put it on a timeline and export it from there.",
+]
+premiere = [
+  "Export from the Export tab with video and audio in one file, rather than joining separate files in another tool.",
+  "If the file came straight from a camera or screen recorder, put it in a sequence and export it from there.",
+]
+finalcut = [
+  "Share from Final Cut with File > Share > Master File, Format Video and Audio, rather than joining separate files in another tool.",
+]
+capcut = [
+  "Put the clip on a CapCut timeline and export it again. CapCut writes sound and picture starting together.",
+]
+other = [
+  "Export again from your editor's timeline with sound and picture together, instead of re-wrapping the file in another tool.",
+]
+
+[alpha]
+resolve = [
+  "On the Deliver page under Video, set Codec to Apple ProRes 422 HQ instead of ProRes 4444 and untick Export Alpha.",
+]
+premiere = [
+  "In the Export tab under Video, set Video Codec to Apple ProRes 422 HQ and untick Include Alpha Channel.",
+]
+finalcut = [
+  "File > Share > Master File, then in Settings set Video codec to Apple ProRes 422 HQ, not 4444.",
+]
+capcut = [
+  "Export it again as a normal video from CapCut. It doesn't add transparency to a film.",
+]
+other = [
+  "Export with a codec that has no transparency, such as ProRes 422 HQ or H.264, or turn off alpha or transparency in the export settings.",
+]
+
+[damage]
+resolve = [
+  "Export again from the Deliver page and let it finish without the computer going to sleep.",
+  "If the damage comes back at the same timecode, play that part of the timeline: a damaged source clip shows there. Copy or import that clip again.",
+  "If you copied the file, copy it again and check the copy.",
+]
+premiere = [
+  "Export again and let it finish without the computer going to sleep.",
+  "If the damage comes back at the same timecode, play that part of the sequence: a damaged source clip shows there. Copy or import that clip again.",
+  "If you copied the file, copy it again and check the copy.",
+]
+finalcut = [
+  "Share again and let it finish without the computer going to sleep.",
+  "If the damage comes back at the same timecode, play that part of the project: a damaged clip shows there. Select it and use File > Relink Files, or import it again.",
+  "If you copied the file, copy it again and check the copy.",
+]
+capcut = [
+  "Export again and keep CapCut open until it finishes.",
+  "If the damage comes back at the same timecode, replace the clip at that point with a fresh copy of the original.",
+]
+other = [
+  "Export again and let it finish. If you copied the file, copy it again.",
+  "If the damage comes back at the same timecode, the source clip there is damaged: copy or import it again.",
+]
+
+[stray-frames]
+resolve = [
+  "Click the timecode on the card to see the frame.",
+  "On the Edit page, put the playhead there and step with the Left and Right arrow keys.",
+  "Zoom into the timeline until you can see the one-frame clip, select it and press Shift+Backspace (Ripple Delete).",
+]
+premiere = [
+  "Click the timecode on the card to see the frame.",
+  "Type the timecode into the Program Monitor's time display, then step with the Left and Right arrow keys.",
+  "Zoom into the timeline until you can see the one-frame clip, then right-click it > Ripple Delete.",
+]
+finalcut = [
+  "Click the timecode on the card to see the frame.",
+  "Skim to it, zoom in with Cmd+=, select the one-frame clip and press Delete. Final Cut closes the gap.",
+]
+capcut = [
+  "Click the timecode on the card to see the frame.",
+  "Move the playhead there, zoom the timeline in, select the tiny clip and press Delete.",
+]
+other = [
+  "Go to the timecode, zoom the timeline in until you can see the one-frame clip, and delete it with a ripple delete so nothing after it drifts.",
+]
+
+[stutter]
+resolve = [
+  "In the Media Pool, switch to list view and check the FPS column: the clips that stutter are at a different rate from the timeline.",
+  "Right-click those clips > Clip Attributes and set Video Frame Rate to the timeline's rate. Every frame then plays once, a little faster or slower.",
+  "Or select the clip on the timeline and in the Inspector set Retime Process to Optical Flow.",
+]
+premiere = [
+  "Right-click the clip in the Project panel > Modify > Interpret Footage and set Assume this frame rate to the sequence's rate.",
+  "Or right-click the clip on the timeline > Time Interpolation > Optical Flow.",
+]
+finalcut = [
+  "Select the clip, open the Video Inspector and under Rate Conform pick Optical Flow.",
+  "Or use the Retime menu (Cmd+R) > Automatic Speed so the clip plays every frame at its own rate.",
+]
+capcut = [
+  "CapCut repeats frames to fit clips to the project rate. Export with Frame rate set to the rate your footage was shot at (usually 24, 25 or 30).",
+]
+other = [
+  "Edit on a timeline at the rate your footage was shot at. For clips at another rate, conform them (every frame played once at the timeline rate) or use optical flow instead of letting the editor repeat frames.",
+]
+
+[flashing]
+resolve = [
+  "Click the timecodes on the card and check the flashing is what you meant.",
+  "To soften it, lower the contrast of those shots on the Color page, or slow the effect down.",
+  "If it stays, put a card at the start (\"This film contains flashing images\") and tell the festival when you submit.",
+]
+premiere = [
+  "Click the timecodes on the card and check the flashing is what you meant.",
+  "To soften it, lower the contrast of those clips with Lumetri Color, or slow the effect down.",
+  "If it stays, put a card at the start (\"This film contains flashing images\") and tell the festival when you submit.",
+]
+finalcut = [
+  "Click the timecodes on the card and check the flashing is what you meant.",
+  "To soften it, lower the contrast of those clips with a Color Board or Color Wheels correction, or slow the effect down.",
+  "If it stays, put a card at the start (\"This film contains flashing images\") and tell the festival when you submit.",
+]
+capcut = [
+  "Click the timecodes on the card and check the flashing is what you meant. Strobe and flash effects are the usual cause, so slow them down or take them off.",
+  "If it stays, put a text card at the start (\"This film contains flashing images\") and tell the festival when you submit.",
+]
+other = [
+  "Check the flashing at those timecodes is intended, and slow it down or lower its contrast if you can.",
+  "If it stays, put a photosensitivity warning card at the start and tell the festival when you submit.",
+]
+
+[framing]
+resolve = [
+  "Check that File > Project Settings > Master Settings > Timeline resolution matches the Resolution on the Deliver page.",
+  "For clips that have their own black bars, select them and raise Zoom in the Inspector until the bars are gone.",
+]
+premiere = [
+  "In the Export tab, keep Frame Size the same as your sequence.",
+  "For clips that have their own black bars, select them and raise Scale in Effect Controls until the bars are gone.",
+]
+finalcut = [
+  "Select the clips with bars, open the Video Inspector and set Spatial Conform to Fill.",
+  "Check the project format (Inspector > Modify) matches the share settings.",
+]
+capcut = [
+  "Make the project Ratio (under the player) match the export, 16:9 for a festival.",
+  "Drag each clip's corners in the player until it fills the frame.",
+]
+other = [
+  "Make the export size match the timeline, and scale clips to fill the frame instead of fitting them inside it.",
+]
+
+[cinema-container]
+resolve = [
+  "Click Fix here.",
+  "Or open File > Project Settings > Master Settings and set the timeline resolution to Custom: 4096 x 1716 for scope or 3996 x 2160 for flat (2048 x 858 and 1998 x 1080 at 2K).",
+  "In Image Scaling, set Mismatched resolution files to Scale full frame with crop, and turn off any bars you added with Timeline > Output Blanking > Off.",
+  "On the Deliver page set the same Resolution and render.",
+]
+premiere = [
+  "Click Fix here.",
+  "Or choose Sequence > Sequence Settings, set Editing Mode to Custom and the Frame Size to 4096 x 1716 for scope or 3996 x 2160 for flat.",
+  "Delete any letterbox matte you added, and raise Scale in Effect Controls until each clip fills the frame.",
+  "In the Export tab, keep Frame Size the same as the sequence.",
+]
+finalcut = [
+  "Click Fix here.",
+  "Or select the project, click Modify in the Inspector and set Format to Custom: 4096 x 1716 for scope or 3996 x 2160 for flat.",
+  "Remove any letterbox effect you added, and set each clip's Spatial Conform to Fill in the Video Inspector.",
+]
+capcut = [
+  "Click Fix here.",
+  "Or set the project Ratio (under the player) to Custom: 4096 x 1716 for scope or 3996 x 2160 for flat.",
+  "Remove any cinematic bars effect, and drag each clip's corners until it fills the frame.",
+]
+other = [
+  "Click Fix here.",
+  "Or set the timeline and the export to 4096 x 1716 for scope (2.39:1) or 3996 x 2160 for flat (1.85:1), or 2048 x 858 and 1998 x 1080 at 2K.",
+  "Take out any black bars you added and scale the clips to fill the width.",
+]
+
+[dc-offset]
+resolve = [
+  "Click Fix here.",
+  "Or on the Fairlight page open the track's EQ and switch on the low-cut filter at about 20 Hz.",
+]
+premiere = [
+  "Click Fix here.",
+  "Or add Effects > Audio Effects > Filter and EQ > Highpass to the clip and set it to about 20 Hz.",
+]
+finalcut = [
+  "Click Fix here.",
+  "Or add the Channel EQ effect to the clip and switch on its low cut at about 20 Hz.",
+]
+capcut = [
+  "Click Fix here. CapCut has no low-cut filter.",
+]
+other = [
+  "Click Fix here, or put a low-cut (high-pass) filter at about 20 Hz on the track.",
+]
+
+[test-tone]
+resolve = [
+  "On the Deliver page set Render to In/Out Range, put the In point after the bars and tone, and export again.",
+]
+premiere = [
+  "In the timeline, press I after the bars and tone and O at the end, then in the Export tab set Range to Source In/Out.",
+]
+finalcut = [
+  "Select the range without the bars and tone (press I and O), then File > Share. Final Cut exports just the range.",
+]
+capcut = [
+  "Split the clip where the tone ends (Ctrl+B or Cmd+B) and delete the part with the tone.",
+]
+other = [
+  "Trim the bars and tone off the timeline, or set the export range to start after them.",
+]
+
+[leader]
+resolve = [
+  "On the Edit page, put the playhead on the film's first frame, press I, then on its last frame and press O.",
+  "Deliver page: set Render to In/Out Range and export again.",
+  "Or click Fix here to cut it off a copy.",
+]
+premiere = [
+  "Mark In on the film's first frame and Out on its last frame in the sequence.",
+  "Export tab: set Range to Source In/Out and export again.",
+  "Or click Fix here to cut it off a copy.",
+]
+finalcut = [
+  "Select the leader clips at the start (and end) of the project and delete them, or select the film's range with I and O.",
+  "Share again.",
+  "Or click Fix here to cut it off a copy.",
+]
+capcut = [
+  "Delete the countdown or slate clip at the start of the timeline, and anything after the last shot, then export again.",
+  "Or click Fix here to cut it off a copy.",
+]
+other = [
+  "Trim the countdown, slate or sync beep off the start (and end) of the timeline, or export only the film's own range.",
+  "Or click Fix here to cut it off a copy.",
+]

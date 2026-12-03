@@ -1,0 +1,20 @@
+id = "festival-master"
+name = "Festival master (for DCP)"
+summary = "The file a lab turns into a DCP: ProRes, uncompressed sound"
+source = "common lab and festival delivery practice for a DCP source master"
+notes = "The file a lab or festival turns into a DCP. This is not one festival's published spec: ProRes preferred, DNxHD/DNxHR and uncompressed 10-bit video (v210) accepted, 24, 25 or 30 fps, at least 1080p, progressive, uncompressed PCM at 48 kHz in stereo or 5.1. 24 or 25 fps is the safest choice for a DCP. Labs will also take H.264 or HEVC at a cost in quality, and Preflight deliberately doesn't count those as a master. There's no LUFS standard for cinema, so -23 LUFS ±1 LU and -1 dBTP keep you consistent with other shorts and TV delivery. Cinema mixes are checked by ear in the room."
+
+[video]
+preferred_codecs = ["prores"]
+accepted_codecs = ["dnxhd", "v210"]
+frame_rates = [24.0, 25.0, 30.0]
+min_height = 1080
+progressive_only = true
+
+[audio]
+target_lufs = -23.0
+tolerance_lu = 1.0
+max_true_peak_dbtp = -1.0
+sample_rates = [48000]
+accepted_layouts = ["stereo", "5.1", "5.1(side)"]
+accepted_codecs = ["pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"]
