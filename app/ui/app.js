@@ -77,6 +77,9 @@ const state = {
   making: null,
   output: loadOutput(),
   gpu: localStorage.getItem("preflight.gpu") !== "off",
+  // the check or fix on screen. cancel names this one, and a later run
+  // cannot clear it
+  attempt: 0,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -86,10 +89,10 @@ function tauriApi() {
   const { listen } = window.__TAURI__.event;
   return {
     presets: () => invoke("presets"),
-    check: (path, preset, output, gpu) => invoke("check", { path, preset, output, gpu }),
+    check: (path, preset, output, gpu, attempt) => invoke("check", { path, preset, output, gpu, attempt }),
     replan: (preset, output) => invoke("replan", { preset, output }),
-    fix: (path, preset, fixes, output, gpu) => invoke("fix", { path, preset, fixes, output, gpu }),
-    cancel: () => invoke("cancel"),
+    fix: (path, preset, fixes, output, gpu, attempt) => invoke("fix", { path, preset, fixes, output, gpu, attempt }),
+    cancel: (attempt) => invoke("cancel", { attempt }),
     frame: (path, seconds) => invoke("frame", { path, seconds }),
     snippet: (path, seconds) => invoke("snippet", { path, seconds }),
     reveal: (path) => invoke("reveal", { path }),
@@ -357,7 +360,13 @@ function note(text) {
   el.hidden = !text;
 }
 
+function nextAttempt() {
+  state.attempt += 1;
+  return state.attempt;
+}
+
 async function runCheck(path, dropped = 1) {
+  const mine = nextAttempt();
   state.path = path;
   state.fixedFrom = null;
   state.converted = false;
@@ -368,18 +377,22 @@ async function runCheck(path, dropped = 1) {
   show("screen-checking", "#checking-stage");
   const asked = JSON.stringify(state.output);
   try {
-    state.outcome = await api.check(path, state.preset, state.output, state.gpu);
+    const outcome = await api.check(path, state.preset, state.output, state.gpu, mine);
+    if (mine !== state.attempt) return;
+    state.outcome = outcome;
     await replanIfChanged(asked);
+    if (mine !== state.attempt) return;
     renderResult();
     show("screen-result", "#verdict-line");
   } catch (err) {
+    if (mine !== state.attempt) return;
     show("screen-start");
     if (!isCancel(err)) {
       showStartError(friendlyError(err, "check"));
       $("#start-error").focus({ preventScroll: true });
     }
   } finally {
-    progress.stop();
+    if (mine === state.attempt) progress.stop();
   }
 }
 
@@ -1218,26 +1231,30 @@ const convertSheet = {
 // a fixed copy, or with `output` a converted one
 async function runFix(ids, output = state.output) {
   const source = state.path;
+  const mine = nextAttempt();
   state.making = output === state.output ? "fix" : "copy";
   progress.reset(baseName(source));
   progress.set({ stage: "fix", fraction: 0 });
   show("screen-checking", "#checking-stage");
   const asked = JSON.stringify(state.output);
   try {
-    const res = await api.fix(source, state.preset, ids, output, state.gpu);
+    const res = await api.fix(source, state.preset, ids, output, state.gpu, mine);
+    if (mine !== state.attempt) return;
     state.fixedFrom = source;
     state.converted = state.making === "copy";
     state.outcome = res.outcome;
     state.path = res.output;
     await replanIfChanged(asked);
+    if (mine !== state.attempt) return;
     renderResult();
     show("screen-result", "#verdict-line");
   } catch (err) {
+    if (mine !== state.attempt) return;
     show("screen-result", "#fixed-banner");
     if (isCancel(err)) alertBanner({ text: "Stopped. Nothing was saved and your original is untouched." }, "ok");
     else alertBanner(friendlyError(err, "fix"));
   } finally {
-    progress.stop();
+    if (mine === state.attempt) progress.stop();
   }
 }
 
@@ -1399,7 +1416,7 @@ function wire() {
     state.outcome = null;
     show("screen-start");
   });
-  $("#cancel").addEventListener("click", () => api.cancel());
+  $("#cancel").addEventListener("click", () => api.cancel(state.attempt));
   $("#verdict-preset").addEventListener("change", (e) => {
     state.preset = e.target.value;
     localStorage.setItem("preflight.preset", state.preset);

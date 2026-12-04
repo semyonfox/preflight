@@ -28,6 +28,7 @@ pub mod probe;
 pub mod read;
 pub mod report;
 pub mod rules;
+pub mod runs;
 pub mod tools;
 pub mod types;
 
