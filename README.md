@@ -134,6 +134,7 @@ crates/preflight-core   library: probe → one read of the film → analysers �
 crates/preflight-cli    preflight check | fix | convert | probe | presets
 app/                    the desktop app (Tauri 2): src-tauri/ and a plain
                         HTML/CSS/JS ui/ with no build step
+.githooks/              the pre-commit file size check and its baseline
 ```
 
 A check reads the file once: one ffmpeg decodes picture and sound together,
@@ -214,9 +215,16 @@ With libvmaf in ffmpeg (Homebrew, Arch and most Windows builds have it)
 the estimate scores the picture with VMAF, otherwise with SSIM.
 
 ```
+git config core.hooksPath .githooks   # once per clone
 cargo build --release
 cargo test            # builds its test films with ffmpeg; about a minute
 ```
+
+The hook in `.githooks/pre-commit` stops a commit that stages a file over
+5,000 tokens (bytes / 4), and says how to split it. Lockfiles, binaries,
+generated and vendored files don't count. Files that were already over when
+it came in are listed in `.githooks/token-baseline`, which may only shrink:
+delete a line once its file is split. CI runs the same check on every file.
 
 The app needs the Tauri prerequisites (on Linux, webkit2gtk-4.1) and the
 Tauri CLI:

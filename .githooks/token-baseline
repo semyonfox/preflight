@@ -1,0 +1,18 @@
+# files already over 5,000 tokens when the size check came in. remove a line
+# once its file is split. never add one, .githooks/pre-commit and ci enforce both
+app/src-tauri/src/main.rs
+app/ui/app.js
+app/ui/dev.js
+app/ui/style.css
+crates/preflight-cli/src/main.rs
+crates/preflight-core/guides.toml
+crates/preflight-core/src/audio/channels.rs
+crates/preflight-core/src/audio/clipping.rs
+crates/preflight-core/src/audio/dropouts.rs
+crates/preflight-core/src/estimate.rs
+crates/preflight-core/src/fix.rs
+crates/preflight-core/src/picture.rs
+crates/preflight-core/src/probe.rs
+crates/preflight-core/src/report.rs
+crates/preflight-core/src/rules.rs
+crates/preflight-core/tests/fix.rs
