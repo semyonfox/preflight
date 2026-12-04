@@ -331,6 +331,7 @@ async fn replan(state: State<'_, AppState>, preset: String, output: Output) -> C
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn fix(
     app: AppHandle,
     state: State<'_, AppState>,
