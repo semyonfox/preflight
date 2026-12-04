@@ -12,7 +12,10 @@
   const wanted = params.get("verdict") || "fail";
   const listeners = [];
   const lookers = [];
-  let cancelled = false;
+  // attempts the design preview has been told to stop. starting one never
+  // removes it from this set, which is the bug the real shell used to have.
+  const cancelled = new Set();
+  let live = null;
 
   const presets = [
     { id: "galway-fleadh", name: "Galway Film Fleadh", summary: "ProRes or H.264, 24/25 fps, 1080p+" },
@@ -302,14 +305,25 @@
     for (const fn of listeners) fn(p);
   }
 
-  function fakeWork(stages) {
-    cancelled = false;
+  function claim(attempt) {
+    const id = Number(attempt) || 0;
+    if (live !== null && live !== id) cancelled.add(live);
+    live = id;
+    return id;
+  }
+
+  function fakeWork(stages, attempt) {
+    const mine = claim(attempt);
     return new Promise((resolve, reject) => {
+      if (cancelled.has(mine)) {
+        reject(new Error("cancelled"));
+        return;
+      }
       let i = 0;
       let f = 0;
-      const id = setInterval(() => {
-        if (cancelled) {
-          clearInterval(id);
+      const timer = setInterval(() => {
+        if (cancelled.has(mine)) {
+          clearInterval(timer);
           reject(new Error("cancelled"));
           return;
         }
@@ -319,7 +333,7 @@
           i += 1;
         }
         if (i >= stages.length) {
-          clearInterval(id);
+          clearInterval(timer);
           resolve();
           return;
         }
@@ -337,16 +351,18 @@
   window.PreflightDev = {
     api: {
       presets: async () => presets,
-      check: async (path, preset, output) => {
+      check: async (path, preset, output, gpu, attempt) => {
+        const mine = claim(attempt);
         setTimeout(() => {
+          if (cancelled.has(mine)) return;
           const look = sample(wanted, preset).report.findings.filter((f) => PROBE_CHECKS.includes(f.check));
           for (const fn of lookers) fn(look);
         }, 300);
-        await fakeWork(["probe", "audio", "picture", "rules"]);
+        await fakeWork(["probe", "audio", "picture", "rules"], mine);
         return sample(wanted, preset, output);
       },
-      fix: async (path, preset, ids, output) => {
-        await fakeWork(["measure", "fix", "recheck"]);
+      fix: async (path, preset, ids, output, gpu, attempt) => {
+        await fakeWork(["measure", "fix", "recheck"], attempt);
         const o = sample("pass", preset, output);
         const dir = output && output.folder ? output.folder : path.replace(/[\\/][^\\/]*$/, "");
         o.report.file.path = `${dir}/${fixOutput(output)}`;
@@ -387,7 +403,7 @@
         return `${output.folder || "/home/you/Films"}/Night Ferry - final v3 - ${label}.${mp4 ? "mp4" : "mov"}`;
       },
       pickFolder: async () => "/home/you/Films/Fixed copies",
-      cancel: async () => { cancelled = true; },
+      cancel: async (attempt) => { cancelled.add(Number(attempt) || 0); },
       frame: async () => tinyFrame,
       snippet: async () => "",
       reveal: async () => {},

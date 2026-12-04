@@ -21,6 +21,7 @@ use preflight_core::pipeline::{self, Progress, Stage};
 use preflight_core::preset::{self, Preset};
 use preflight_core::preview;
 use preflight_core::report::Report;
+use preflight_core::runs::Runs;
 use preflight_core::tools::Tools;
 use preflight_core::types::{CheckId, Finding};
 use serde::Serialize;
@@ -28,7 +29,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 #[derive(Default)]
 struct AppState {
-    cancel: Arc<AtomicBool>,
+    /// one flag per check or fix, so starting one cannot clear a cancel
+    runs: Mutex<Runs>,
     /// the report on screen
     last: Mutex<Option<Shown>>,
     /// films measured this session; another destination only needs judging
@@ -196,6 +198,10 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+fn runs(state: &AppState) -> std::sync::MutexGuard<'_, Runs> {
+    state.runs.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn stage_name(stage: Stage) -> &'static str {
     match stage {
         Stage::Probe => "probe",
@@ -269,8 +275,15 @@ async fn check(
     preset: String,
     output: Option<Output>,
     gpu: Option<bool>,
+    attempt: u64,
 ) -> CmdResult<Outcome> {
     let output = output.unwrap_or_default();
+    // counted before the flag is taken, so closing the window sees the run
+    let _busy = Busy::start(&state.busy);
+    let cancel = runs(&state).begin(attempt);
+    if cancel.load(Ordering::SeqCst) {
+        return Err(preflight_core::Error::Cancelled.to_string());
+    }
     // measured before and unchanged: only the judging is new
     if let Some((known, carried)) = recall(&state, &path) {
         let preset = preset::load(&preset).map_err(err)?;
@@ -279,12 +292,9 @@ async fn check(
         show(&state, FilmKey::of(&path), &report)?;
         return Ok(outcome(report, &preset, &output));
     }
-    let _busy = Busy::start(&state.busy);
     // taken before the read, so the measurements and the key describe the
     // same file
     let key = FilmKey::of(&path);
-    let cancel = state.cancel.clone();
-    cancel.store(false, Ordering::SeqCst);
     let progress = emitter(&app);
     let first = app.clone();
     let result = blocking(move || {
@@ -329,6 +339,7 @@ async fn fix(
     fixes: Vec<FixId>,
     output: Option<Output>,
     gpu: Option<bool>,
+    attempt: u64,
 ) -> CmdResult<FixDone> {
     // the card is tried for an encode only where checks may use it
     let output = Output {
@@ -338,8 +349,10 @@ async fn fix(
     // a sample encode would only slow the real one down
     stop_estimate(&state);
     let _busy = Busy::start(&state.busy);
-    let cancel = state.cancel.clone();
-    cancel.store(false, Ordering::SeqCst);
+    let cancel = runs(&state).begin(attempt);
+    if cancel.load(Ordering::SeqCst) {
+        return Err(preflight_core::Error::Cancelled.to_string());
+    }
     let progress = emitter(&app);
     // the report on screen only if the film hasn't been exported again
     // since it was measured
@@ -403,8 +416,8 @@ fn opened_file(state: State<'_, AppState>) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-fn cancel(state: State<'_, AppState>) {
-    state.cancel.store(true, Ordering::SeqCst);
+fn cancel(state: State<'_, AppState>, attempt: u64) {
+    runs(&state).cancel(attempt);
 }
 
 #[tauri::command]
@@ -551,7 +564,7 @@ fn opened_film(urls: &[tauri::Url]) -> Option<PathBuf> {
 /// CLOSE_WAIT, so a stuck command can't keep the app open)
 fn when_idle(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) {
     let state = app.state::<AppState>();
-    state.cancel.store(true, Ordering::SeqCst);
+    runs(&state).close();
     stop_estimate(&state);
     let busy = state.busy.clone();
     let app = app.clone();
@@ -600,24 +613,29 @@ fn main() {
         });
     app.run(|app, event| match event {
         // a fix killed by the window closing would leave ffmpeg writing a
-        // hidden partial copy; cancelling lets the core clean up first
+        // hidden partial copy. cancel first, including a run that has not
+        // counted itself yet, then wait if one is in progress.
         RunEvent::WindowEvent {
             label,
             event: WindowEvent::CloseRequested { api, .. },
             ..
-        } if app.state::<AppState>().busy.load(Ordering::SeqCst) > 0 => {
-            api.prevent_close();
-            when_idle(app, move |app| {
-                if let Some(w) = app.get_webview_window(&label) {
-                    let _ = w.destroy();
-                }
-            });
+        } => {
+            runs(&app.state::<AppState>()).close();
+            if app.state::<AppState>().busy.load(Ordering::SeqCst) > 0 {
+                api.prevent_close();
+                when_idle(app, move |app| {
+                    if let Some(w) = app.get_webview_window(&label) {
+                        let _ = w.destroy();
+                    }
+                });
+            }
         }
-        RunEvent::ExitRequested { api, code, .. }
-            if app.state::<AppState>().busy.load(Ordering::SeqCst) > 0 =>
-        {
-            api.prevent_exit();
-            when_idle(app, move |app| app.exit(code.unwrap_or(0)));
+        RunEvent::ExitRequested { api, code, .. } => {
+            runs(&app.state::<AppState>()).close();
+            if app.state::<AppState>().busy.load(Ordering::SeqCst) > 0 {
+                api.prevent_exit();
+                when_idle(app, move |app| app.exit(code.unwrap_or(0)));
+            }
         }
         // Finder hands over "open with" films as an event, not as argv
         #[cfg(target_os = "macos")]
