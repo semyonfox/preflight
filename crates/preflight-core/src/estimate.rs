@@ -1,47 +1,4 @@
-//! what re-encoding the picture costs, found out before the fix runs: how
-//! big the copy gets, how long the encode takes and how close the picture
-//! stays to the original. a few seconds of the film go through the fix's
-//! own filters and encoder and are measured against the same seconds of the
-//! original. for H.264 and H.265 the graphics card gets the same test, and
-//! does the encode when it's clearly faster and scores as well.
-//!
-//! contract:
-//! - SAMPLES stretches of SAMPLE_SECONDS, spread evenly through the part of
-//!   the film the copy keeps, are encoded the way the fix would. a film
-//!   shorter than the stretches together is encoded whole. sound isn't
-//!   encoded here: fix.rs works its size out from its data rate
-//! - size: the samples' bytes per frame times the copy's frames, with each
-//!   sample's first frame counting half (FIRST_FRAME). an encoder opens
-//!   every stretch with a whole picture, which a long encode writes only
-//!   at its keyframes and scene cuts, about every other two seconds. on a
-//!   30 s render with many cuts, leaving it out put x265 19% under and
-//!   counting it whole 21% over. on three minutes of Sintel in x264 it was
-//!   0.3% and 8% over. against whole encodes ProRes came within 2%, and
-//!   one-second or three-second samples did no better than two
-//!   overall
-//! - time: frames per second between ffmpeg's progress reports, so
-//!   starting up, seeking and opening a device, which a short sample pays
-//!   every time and a long encode once, don't count
-//! - quality: VMAF where this ffmpeg has libvmaf, SSIM on brightness
-//!   otherwise, of each sample against the same seconds of the original
-//!   through the same filters, so a change a fix makes on purpose
-//!   (deinterlacing, square pixels) doesn't count as loss. both sides are
-//!   compared at 10 bits, so going down to 8 counts. frames are paired by
-//!   nearest time, as mkv rounds frame times to the millisecond and exact
-//!   pairing put every third frame against its neighbour, and the
-//!   comparison stops at the shorter side
-//! - the loss is judged on the worst sample, not the average: a dark or
-//!   grainy scene is where a re-encode shows first
-//! - hardware: only for H.264 and H.265, and only when allowed. each
-//!   hardware encoder this ffmpeg has for the platform encodes the same
-//!   samples in turn, and the first that is HW_WIN times faster than the
-//!   processor, scores within HW_SLACK of it on its worst sample and is at
-//!   most HW_GROWTH times its size wins. one that falls short on quality
-//!   gets one more go a notch higher. a failure, a stall, missing frames or
-//!   a missing device and it loses. stderr isn't held against it: a damaged
-//!   original makes the decoder complain whichever encoder is used
-//! - results are kept per film and plan for the session. a cancelled
-//!   estimate stops its ffmpeg and keeps nothing
+//! ADR-0001
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,44 +15,33 @@ use crate::{Error, Result};
 
 const SAMPLES: usize = 6;
 const SAMPLE_SECONDS: f64 = 2.0;
-/// how much each sample's first frame counts towards the size
 const FIRST_FRAME: f64 = 0.5;
-/// how much faster the graphics card has to be to be used
 const HW_WIN: f64 = 2.0;
 /// how much lower the card's worst sample may score than the processor's:
 /// a sixth of the six VMAF points that make one just-noticeable difference
 const HW_SLACK_VMAF: f64 = 1.0;
 const HW_SLACK_SSIM: f64 = 0.002;
-/// how much bigger the card's copy may be
 const HW_GROWTH: f64 = 2.0;
 /// a hardware sample that takes this long has hung (a driver at start-up)
 const HW_STALL: Duration = Duration::from_secs(30);
-/// enough picture for a fix to try the card itself, when the fix sheet
-/// hasn't already: about three minutes of 1080p, where an encode on the
-/// processor takes minutes and the trial under one
+/// an encode large enough to pay for a fresh hardware trial, about three minutes of 1080p
 pub(crate) const WORTH_PIXELS: f64 = 1920.0 * 1080.0 * 24.0 * 180.0;
 
-/// the quality measure this ffmpeg can give
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Metric {
-    /// Netflix's VMAF, 0 to 100
     Vmaf,
     /// structural similarity of the brightness, 0 to 1
     Ssim,
 }
 
-/// how much a re-encode takes away, in words a viewer would use
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Loss {
-    /// nobody would see it, even side by side
     None,
-    /// only side by side, looking for it
     Slight,
     /// noticeable on a close look: softer detail, blockier dark scenes
     Visible,
-    /// plain to see
     Clear,
 }
 
@@ -113,16 +59,12 @@ impl Loss {
 /// VMAF at or above each of these is that loss or better: None, Slight,
 /// Visible. six points is one just-noticeable difference
 const VMAF_LOSS: [f64; 3] = [93.0, 87.0, 75.0];
-/// the same lines for SSIM on brightness, where VMAF_LOSS's fell on
-/// Tears of Steel, Sintel and a Blender render encoded at falling quality.
-/// SSIM reads grainy live action lower than animation at the same VMAF,
-/// and these sit between the two
+/// SSIM cut-offs calibrated against VMAF on Tears of Steel, Sintel and a Blender render
 const SSIM_LOSS: [f64; 3] = [0.98, 0.975, 0.958];
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Score {
     pub metric: Metric,
-    /// the worst sample's
     pub worst: f64,
     pub mean: f64,
 }
@@ -141,7 +83,6 @@ impl Score {
         }
     }
 
-    /// "VMAF 96 of 100" or "SSIM 0.985"
     pub fn shown(&self) -> String {
         match self.metric {
             Metric::Vmaf => format!("VMAF {:.0} of 100", self.worst.floor()),
@@ -157,7 +98,6 @@ impl Score {
     }
 }
 
-/// the ways ffmpeg reaches a graphics card's encoder
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum HwKind {
@@ -211,22 +151,14 @@ impl HwKind {
     }
 }
 
-/// a graphics card's encoder, set up for one film
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct Hardware {
     pub kind: HwKind,
-    /// the render node VA-API opens
     pub device: Option<String>,
-    /// steps above the starting quality, after falling short
     pub notch: u8,
 }
 
-/// constant-quality settings, Best / High / Smaller, H.264 then H.265,
-/// lower is better except for VideoToolbox. matched to libx264 at CRF
-/// 13/16/20 and libx265 at 16/19/24: on 20 s of three films Intel's
-/// VA-API at these scored within 0.8 VMAF of them at about the same size,
-/// and a GTX 1050's NVENC within 0.001 SSIM at 1.8 times the size. QSV,
-/// AMF and VideoToolbox are from their documented scales, untried
+/// ADR-0001
 fn start_quality(kind: HwKind, hevc: bool, q: Quality) -> i32 {
     let i = match q {
         Quality::Best => 0,
@@ -243,7 +175,6 @@ fn start_quality(kind: HwKind, hevc: bool, q: Quality) -> i32 {
 }
 
 impl Hardware {
-    /// options before the input: the device frames are uploaded to
     pub(crate) fn device_args(&self) -> Vec<String> {
         match (&self.device, self.kind.vaapi()) {
             (Some(d), true) => vec![
@@ -311,7 +242,6 @@ impl Hardware {
     }
 }
 
-/// what one encoder's go at the samples came to
 #[derive(Debug, Clone, Copy)]
 struct Run {
     bytes_per_frame: f64,
@@ -321,32 +251,23 @@ struct Run {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Estimate {
-    /// the picture's share of the copy
     pub picture_bytes: u64,
-    /// wall clock for the encode
     pub encode_seconds: f64,
     pub score: Score,
-    /// what the score means to someone watching
     pub loss: Loss,
-    /// the card that does the encode, None for the processor
     pub hardware: Option<Hardware>,
-    /// the processor's size and time, when the card won
     pub processor: Option<(u64, f64)>,
 }
 
-/// what to estimate: one film's picture through one plan
 pub(crate) struct Job<'a> {
     pub src: &'a Path,
     pub plan: &'a VideoPlan,
-    /// seconds of the original the copy keeps
     pub from: f64,
     pub to: f64,
-    /// how many frames the copy will have, at `fps`
     pub frames: f64,
     pub fps: f64,
     /// the original's frame rate, which samples are cut on
     pub source_fps: f64,
-    /// whether the graphics card may be tried
     pub hardware: bool,
 }
 
@@ -363,15 +284,11 @@ fn key(job: &Job) -> Key {
     (job.src.to_path_buf(), size, plan, job.hardware)
 }
 
-/// an estimate this session already made for the same film and plan
 pub(crate) fn known(job: &Job) -> Option<Estimate> {
     kept().lock().ok()?.get(&key(job)).cloned()
 }
 
-/// where each sample starts, and how long it is. a start a quarter of a
-/// frame before a frame: encoding a sample and comparing it seek the same
-/// way only there. between two frames one rounded to the nearer and the
-/// other to the next, and the whole sample was compared a frame off
+/// start a quarter frame early so seeking and decoding select the same first frame
 fn spots(from: f64, to: f64, fps: f64) -> Vec<(f64, f64)> {
     let span = (to - from).max(0.0);
     let on_frame = |t: f64| {
@@ -436,7 +353,6 @@ pub(crate) fn run(tools: &Tools, job: &Job, cancel: &AtomicBool) -> Result<Estim
     Ok(estimate)
 }
 
-/// the first card that's clearly faster and looks as good, with its run
 fn hardware(
     tools: &Tools,
     job: &Job,
@@ -495,7 +411,6 @@ fn render_nodes() -> Vec<String> {
     nodes
 }
 
-/// a scratch folder removed however the estimate ends
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -517,9 +432,7 @@ impl Drop for Scratch {
     }
 }
 
-/// every sample through one encoder and scored. None when the encoder
-/// failed, stalled or dropped frames; an error only for a cancel, or when
-/// the processor itself can't do it
+/// None discards an encoder that stalled, failed or dropped frames. a spawn error or cancel propagates
 fn attempt(
     tools: &Tools,
     job: &Job,
@@ -546,14 +459,12 @@ fn attempt(
             Err(_) => return Ok(None),
         };
         let sizes = packet_sizes(tools, &out)?;
-        // the card has to give back every frame
         if hw.is_some() && (sizes.len() as f64) < length * job.fps * 0.98 {
             return Ok(None);
         }
         if sizes.len() < 2 {
             return Ok(None);
         }
-        // the sample's first frame, a whole picture, counts for half
         bytes += sizes[1..].iter().sum::<u64>() as f64 + sizes[0] as f64 * FIRST_FRAME;
         frames += (sizes.len() - 1) as f64 + FIRST_FRAME;
         all_frames += sizes.len();
@@ -638,11 +549,7 @@ fn encode(
     )))
 }
 
-/// how fast one sample encoded: frames between ffmpeg's first and last
-/// progress report and the time between them, so starting ffmpeg, seeking
-/// and opening a device don't count. a long encode pays those once, a
-/// short sample every time: counted, they made the graphics card look three
-/// to ten times slower than it was
+/// time between progress reports so repeated decoder and encoder start-up stays out of the estimate
 #[derive(Debug, Clone, Copy, Default)]
 struct Pace {
     frames: f64,
@@ -671,15 +578,12 @@ impl Pace {
     }
 }
 
-/// a finished ffmpeg: whether it succeeded, its stderr, and its stdout
-/// lines with when each arrived
 struct Finished {
     ok: bool,
     said: String,
     lines: Vec<(Instant, String)>,
 }
 
-/// runs to the end; None if it ran past `limit`
 fn finish(
     mut cmd: Command,
     cancel: &AtomicBool,
@@ -817,10 +721,8 @@ mod tests {
             let frames = start * 25.0 + 0.25;
             assert!((frames - frames.round()).abs() < 1e-6, "{start}");
         }
-        // evenly: the gaps between starts are the same
         let gaps: Vec<f64> = s.windows(2).map(|w| w[1].0 - w[0].0).collect();
         assert!(gaps.iter().all(|g| (g - 10.0).abs() < 1e-6), "{gaps:?}");
-        // a film shorter than the samples together is one sample, whole
         assert_eq!(spots(0.0, 9.0, 24.0), vec![(0.0, 9.0)]);
     }
 
@@ -902,14 +804,12 @@ mod tests {
         assert!(args.windows(2).any(|w| w == ["-c:v", "hevc_vaapi"]));
         assert!(args.windows(2).any(|w| w == ["-tag:v", "hvc1"]));
         assert!(args.windows(2).any(|w| w == ["-qp", "20"]));
-        // a notch higher is three steps of quantiser finer
         let finer = Hardware {
             notch: 1,
             ..hw.clone()
         }
         .encoder_args(VideoFormat::Hevc, Quality::High, false);
         assert!(finer.windows(2).any(|w| w == ["-qp", "17"]));
-        // the others take frames from memory as they are
         let nvenc = Hardware {
             kind: HwKind::Nvenc,
             device: None,
@@ -917,7 +817,6 @@ mod tests {
         };
         assert!(nvenc.device_args().is_empty());
         assert_eq!(nvenc.filter_tail(false), None);
-        // a 10-bit master stays 10-bit in H.265 on every card, never in H.264
         let main10 = nvenc.encoder_args(VideoFormat::Hevc, Quality::High, true);
         assert!(main10.windows(2).any(|w| w == ["-pix_fmt", "p010le"]));
         assert!(main10.windows(2).any(|w| w == ["-profile:v", "main10"]));
@@ -932,7 +831,6 @@ mod tests {
         assert!(h264.windows(2).any(|w| w == ["-c:v", "h264_nvenc"]));
         assert!(h264.windows(2).any(|w| w == ["-profile:v", "high"]));
         assert!(h264.windows(2).any(|w| w == ["-cq", "14"]));
-        // VideoToolbox counts up for better
         let vt = Hardware {
             kind: HwKind::VideoToolbox,
             device: None,

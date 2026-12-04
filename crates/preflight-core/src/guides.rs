@@ -6,12 +6,10 @@ use std::sync::OnceLock;
 
 use crate::types::CheckId;
 
-/// steps per editor id: "resolve", "premiere", "finalcut", "capcut", "other"
 pub type Guide = BTreeMap<String, Vec<String>>;
 
 pub const EDITORS: [&str; 5] = ["resolve", "premiere", "finalcut", "capcut", "other"];
 
-/// display names, in the order a report lists them
 pub const EDITOR_NAMES: [(&str, &str); 5] = [
     ("resolve", "DaVinci Resolve"),
     ("premiere", "Premiere Pro"),
@@ -35,7 +33,6 @@ pub fn guide(check: CheckId) -> Option<&'static Guide> {
     all().get(&check)
 }
 
-/// the steps for one editor, falling back to the generic ones
 pub fn steps(check: CheckId, editor: &str) -> &'static [String] {
     guide(check)
         .and_then(|g| g.get(editor).or_else(|| g.get("other")))

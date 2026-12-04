@@ -1,5 +1,3 @@
-//! ownership of the desktop shell's check or fix
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

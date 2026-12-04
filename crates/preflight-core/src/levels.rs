@@ -11,26 +11,21 @@ use crate::types::{Seconds, TimeRange};
 /// sharpening and grading, so only clearly outside counts
 const BELOW: u8 = 10;
 const ABOVE: u8 = 240;
-/// share of a frame's pixels outside the range before the frame counts
 const FRAME_SHARE: f64 = 0.01;
 /// robust frame min/max ignore the most extreme 0.5% of pixels
 const ROBUST: f64 = 0.005;
-/// frames within this of each other merge into one range
 const MERGE_GAP: Seconds = 1.0;
 /// a mostly-black frame (fades, titles) says nothing about the grade
 const DARK_FRAME_MEAN: f64 = 24.0;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LevelsStats {
-    /// frames sampled, black ones included
     pub frames: u32,
-    /// frames that carried picture, not black
     pub picture_frames: u32,
     /// share of picture frames with ≥ 1% of pixels under 8-bit 10
     pub below_ratio: f64,
     /// share of picture frames with ≥ 1% of pixels over 8-bit 240
     pub above_ratio: f64,
-    /// where the picture goes outside the range on either side, merged
     pub out_of_range: Vec<TimeRange>,
     /// the same, below black only and above white only, so a finding about
     /// one side lists only that side's shots
@@ -57,7 +52,6 @@ pub struct LevelsAnalyser {
     above_ranges: Vec<TimeRange>,
 }
 
-/// adds a flagged sample's span, joining it to the last one when close
 fn extend(ranges: &mut Vec<TimeRange>, r: TimeRange) {
     match ranges.last_mut() {
         Some(last) if r.start - last.end <= MERGE_GAP => last.end = r.end,
@@ -83,7 +77,6 @@ impl LevelsAnalyser {
         }
     }
 
-    /// one sample: the Y plane and when it was taken
     pub fn feed(&mut self, luma: &[u8], t: Seconds) {
         if luma.is_empty() {
             return;
@@ -145,7 +138,6 @@ impl LevelsAnalyser {
     }
 }
 
-/// the 8-bit value below which `q` of the pixels fall
 fn percentile_of(hist: &[u32; 256], n: f64, q: f64) -> u8 {
     let target = (n * q).max(1.0);
     let mut acc = 0.0;

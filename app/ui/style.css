@@ -90,7 +90,6 @@ body {
   min-height: 100vh;
 }
 
-/* paper grain, very faint */
 .grain {
   position: fixed;
   inset: 0;
@@ -143,8 +142,6 @@ body {
   to { opacity: 1; transform: none; }
 }
 
-/* start */
-
 .headline {
   font-family: var(--display);
   font-weight: 600;
@@ -190,7 +187,6 @@ body {
 }
 .drop[data-over] .drop-inner { background: rgba(255,255,255,0.06); }
 .sprockets {
-  /* perforations down each edge, like film stock */
   background-image: radial-gradient(circle at 50% 50%, var(--stock) 0 4px, transparent 4.5px);
   background-size: 26px 22px;
   background-repeat: repeat-y;
@@ -257,7 +253,6 @@ body {
 }
 .choice {
   position: relative;
-  /* buttons centre their content vertically; cards read top-down */
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -312,8 +307,6 @@ body {
   color: var(--ink);
 }
 
-/* checking */
-
 #screen-checking[data-active] {
   display: flex;
   flex-direction: column;
@@ -331,7 +324,6 @@ body {
   overflow: hidden;
 }
 .leader::after {
-  /* flicker and grain on the leader only */
   content: "";
   position: absolute;
   inset: 0;
@@ -387,8 +379,6 @@ body {
 .checking-eta { color: var(--ink-faint); font-size: 14px; min-height: 1.5em; margin: 10px 0 20px; }
 .checking-note { color: var(--ink-soft); font-size: 14px; margin: -8px 0 16px; }
 
-/* buttons */
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -408,10 +398,7 @@ body {
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
 .btn.ghost:hover { border-color: var(--ink); }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
-/* a result on the button reads at full strength while it waits to reset */
 .btn[data-said] { opacity: 1; cursor: default; }
-
-/* result */
 
 .verdict {
   display: grid;
@@ -595,8 +582,6 @@ body {
 .loud-label { fill: var(--ink-faint); font-family: var(--mono); font-size: 14px; }
 .loud-caption { color: var(--ink-faint); font-size: 13px; margin: 4px 0 0; }
 
-/* sheets */
-
 .sheet {
   width: min(620px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -657,7 +642,6 @@ body {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* settings */
 .masthead-btn {
   margin-left: auto;
   font: inherit;
@@ -704,7 +688,6 @@ body {
 .radio-line { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 6px 0; flex-wrap: wrap; }
 #settings .sheet-actions { justify-content: space-between; }
 
-/* first look, while the check runs */
 .first-look { width: min(420px, 80vw); text-align: left; margin: 4px auto 18px; }
 .first-look-title { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
 .first-look ul { list-style: none; margin: 0; padding: 0; }

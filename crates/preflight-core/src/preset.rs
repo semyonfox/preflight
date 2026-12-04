@@ -1,6 +1,3 @@
-//! what a festival or platform wants, as data. bundled presets live in
-//! ../presets/*.toml and are compiled in with include_str!
-
 use std::fs;
 use std::path::Path;
 
@@ -14,9 +11,7 @@ pub struct Preset {
     /// kebab-case, what --preset takes, e.g. "galway-fleadh"
     pub id: String,
     pub name: String,
-    /// one line for the destination picker, e.g. "ProRes or H.264, 1080p+"
     pub summary: Option<String>,
-    /// where the spec came from, so a user can check it
     pub source: Option<String>,
     /// caveats: what the festival didn't publish and we assumed
     pub notes: Option<String>,
@@ -36,7 +31,6 @@ pub struct VideoSpec {
     pub frame_rates: Vec<f64>,
     pub min_height: Option<u32>,
     pub progressive_only: bool,
-    /// HDR (PQ or HLG) is only accepted when a spec says so
     pub allow_hdr: bool,
     /// played straight on a cinema projector, so the frame has to be one of
     /// the DCI ones: 1.85 flat or 2.39 scope, at 2K or 4K
@@ -60,41 +54,6 @@ pub struct AudioSpec {
     pub accepted_codecs: Vec<String>,
 }
 
-/// contract:
-/// - bundled(): parses every TOML under ../presets via include_str!; a
-///   malformed bundled file is a programming error and may panic, and a unit
-///   test must parse all of them and check ids are unique and kebab-case
-/// - load(): a bundled id first, then a filesystem path; otherwise
-///   Error::UnknownPreset. a path that exists but can't be read, fails to
-///   parse, has a key we don't know (a typo would silently drop a check) or
-///   a number out of range is Error::Preset with the path and the reason
-/// - codec and layout names are lowercased on load, so every comparison
-///   downstream can be exact
-/// - the five bundled presets to write (facts from the festivals' own
-///   pages, caveats in `notes`):
-///   - galway-fleadh — source https://filmfreeway.com/GalwayFilmFleadh.
-///     prores preferred (422 / 422 LT), h264 accepted; 24 or 25 fps only;
-///     min_height 1080; progressive. festival makes the DCP from your file.
-///     loudness not published: assume −23 LUFS ±2, true peak −1 dBTP, say
-///     so in notes. 48 kHz. stereo or 5.1. audio codecs any.
-///   - cork — source https://corkfilmfest.org/submissions/. DCP for cinema
-///     (festival will make one from ProRes), h264 1080p for online; so
-///     prores preferred, h264 accepted; 24 or 25; min_height 1080; same
-///     loudness assumption as above. 48 kHz. stereo or 5.1.
-///   - online-screener — a judging/screener file: h264 or hevc accepted,
-///     any frame rate, min_height 1080, progressive, no loudness target
-///     (platforms normalise), true peak −1 dBTP, 48 kHz or 44.1 kHz,
-///     stereo. notes: for the link you submit, not the exhibition copy.
-///   - festival-master — the file a lab or festival turns into a DCP:
-///     prores preferred, dnxhd/dnxhr accepted; 24 or 25; min_height 1080;
-///     progressive; pcm codecs only (pcm_s16le, pcm_s24le, pcm_s32le,
-///     pcm_f32le); 48 kHz; stereo, 5.1, 5.1(side); −23 LUFS ±1,
-///     −1 dBTP. notes: there's no LUFS standard for cinema, −23 keeps you
-///     consistent with other shorts and TV delivery; cinema mixes are
-///     checked by ear in the room.
-///   - cinema-screening — a file a cinema plays on its own projector, no
-///     DCP: like cork but h264 and hevc accepted too, and cinema_container,
-///     so the frame has to be DCI flat or scope (rules::cinema_fit)
 pub fn bundled() -> Vec<Preset> {
     BUNDLED
         .iter()
@@ -248,8 +207,6 @@ mod tests {
         assert_eq!(on_disk, listed);
     }
 
-    // serde ignores unknown keys, so a typo like `min_heigth` would silently
-    // drop a check. round-tripping through Preset must keep every key
     #[test]
     fn kebab_check_rejects_bad_ids() {
         assert!(is_kebab("galway-fleadh"));
@@ -322,7 +279,6 @@ mod tests {
         }
     }
 
-    /// a custom file with `body` under a minimal valid header
     fn load_custom(name: &str, body: &str) -> Result<Preset> {
         let dir =
             std::env::temp_dir().join(format!("preflight-preset-{name}-{}", std::process::id()));

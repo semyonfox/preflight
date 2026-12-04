@@ -1,36 +1,5 @@
-//! preflight: check a film export against a festival spec
-//!
-//! contract:
-//! - `preflight check <file> [--preset ID_OR_PATH] [--json PATH] [--html PATH]
-//!   [--no-picture] [--audio-stream N] [--no-gpu]`: runs pipeline::check (default
-//!   preset "festival-master"), prints to_text to stdout, writes
-//!   --json/--html if given. a file with no audio is reported, not an error
-//! - `preflight fix <file> [--preset ID] [--only ID,...] [--list]
-//!   [--video FORMAT] [--quality Q] [--sound FORMAT] [--file-type T]
-//!   [--out-dir DIR] [--no-gpu]`: plans the repairs fix::options offers (or just the
-//!   --only ones), writes the fixed copy next to the file (or in --out-dir),
-//!   checks it again and prints that report. the format flags only matter
-//!   for picture or sound a fix has to rewrite. --list prints the plan
-//!   without writing anything. a plan that re-encodes the picture first
-//!   prints the copy's size, time and picture quality from a few seconds
-//!   encoded (fix::estimate)
-//! - `preflight convert <file> --video FORMAT [--quality Q] [--file-type T]
-//!   [--out-dir DIR] [--preset ID] [--estimate] [--no-gpu]`: a copy in that
-//!   format whatever the check finds (fix::convert_path names it), with the
-//!   same estimate first, then the copy's report. --estimate stops after
-//!   the estimate
-//! - `preflight probe <file>`: FileFacts as pretty JSON
-//! - `preflight presets`: one line per bundled preset: id, name, notes
-//! - exit code: 0 pass, 1 warn, 2 fail (of the checked or fixed file), 3 for
-//!   an error, printed to stderr with its chain
-//! - Ctrl-C (or SIGTERM) sets the core's cancel flag, so a fix stops and
-//!   removes its partial files; it ends with code 3 and "cancelled". a
-//!   second Ctrl-C quits at once
-//! - progress goes to stderr, and only when stderr is a terminal; it's
-//!   cleared before anything else is printed there
-//! - file names are printed with control characters escaped, so a name
-//!   can't drive the terminal
-//! - no colour dependency: to_text already carries ✓ ! ✗ glyphs
+//! escaped filenames keep terminal control sequences inert
+//! the command and exit code reference lives in the README
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -49,7 +18,6 @@ use preflight_core::tools::Tools;
 use preflight_core::types::{CheckId, Verdict};
 
 const EXIT_ERROR: u8 = 3;
-/// what a shell reports for a process ended by Ctrl-C
 const EXIT_INTERRUPTED: i32 = 130;
 
 /// set by Ctrl-C; the core checks it between chunks and cleans up
@@ -393,7 +361,6 @@ fn run(command: Command) -> Result<u8> {
     }
 }
 
-/// the recommended fixes, or exactly the ones asked for by id
 fn choose(offered: &[fix::FixOption], only: &[String]) -> Result<Vec<FixId>> {
     if only.is_empty() {
         return Ok(offered
@@ -440,7 +407,6 @@ fn stage_label(stage: Stage) -> &'static str {
     }
 }
 
-/// a one-line bar on stderr when someone is watching, nothing otherwise
 fn progress_bar() -> impl Fn(Progress) + Sync {
     let tty = std::io::stderr().is_terminal();
     move |p: Progress| {
@@ -452,7 +418,6 @@ fn progress_bar() -> impl Fn(Progress) + Sync {
     }
 }
 
-/// one of the kebab-case names the core's setting enums use
 fn named<T: serde::de::DeserializeOwned>(value: &str, flag: &str) -> Result<T> {
     serde_json::from_value(serde_json::Value::String(value.to_string()))
         .with_context(|| format!("{flag} doesn't know \"{value}\""))
@@ -484,8 +449,6 @@ fn print_estimate(
     Ok(())
 }
 
-/// what the copy will cost: "about 1.8 GB, about 25 min to make" and how
-/// the picture comes out
 fn estimate_text(e: &fix::FixEstimate) -> String {
     let p = &e.picture;
     let mut text = format!(
@@ -505,7 +468,6 @@ fn estimate_text(e: &fix::FixEstimate) -> String {
     text
 }
 
-/// "4.8 GB" or "650 MB"
 fn about_size(bytes: u64) -> String {
     let gb = bytes as f64 / 1e9;
     if gb >= 10.0 {
@@ -517,7 +479,6 @@ fn about_size(bytes: u64) -> String {
     }
 }
 
-/// "a minute", "25 min", "2 h 10 min"
 fn about_time(seconds: f64) -> String {
     let minutes = (seconds / 60.0).round() as u64;
     match minutes {
@@ -536,7 +497,6 @@ fn time_left(s: f64) -> String {
     }
 }
 
-/// a path as the terminal should see it
 fn shown(path: &Path) -> String {
     printable(&path.display().to_string())
 }

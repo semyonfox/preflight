@@ -1,6 +1,3 @@
-//! shared vocabulary for every module: what we know about a file, and what we
-//! tell the user about it
-
 use std::fmt;
 use std::path::PathBuf;
 
@@ -26,7 +23,6 @@ impl TimeRange {
     }
 }
 
-/// rational frame rate as ffprobe reports it, e.g. 24000/1001
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameRate {
     pub num: u32,
@@ -68,7 +64,6 @@ pub struct FileFacts {
     /// containers or when the boxes couldn't be read
     #[serde(default)]
     pub fast_start: Option<bool>,
-    /// subtitle tracks stored beside the picture (soft subtitles)
     #[serde(default)]
     pub subtitles: Vec<SubtitleFacts>,
 }
@@ -76,23 +71,18 @@ pub struct FileFacts {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleFacts {
     pub stream_index: usize,
-    /// ffprobe codec_name, e.g. "mov_text", "subrip"
     pub codec: String,
-    /// the language tag, e.g. "eng", when there is one
     pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VideoFacts {
     pub stream_index: usize,
-    /// ffprobe codec_name, e.g. "prores", "h264", "hevc", "dnxhd"
     pub codec: String,
-    /// ffprobe profile, e.g. "HQ", "LT", "High"
     pub profile: Option<String>,
     pub width: u32,
     pub height: u32,
     pub frame_rate: FrameRate,
-    /// e.g. "16:9", "239:100"
     pub display_aspect_ratio: Option<String>,
     pub pix_fmt: Option<String>,
     /// ffprobe field_order: "progressive", "tt", "bb", "tb", "bt"
@@ -114,13 +104,11 @@ pub struct VideoFacts {
     pub rotation: Option<i32>,
     #[serde(default)]
     pub start_time: Option<Seconds>,
-    /// captions carried inside the picture stream (CEA-608/708 in H.264)
     #[serde(default)]
     pub closed_captions: bool,
 }
 
 impl VideoFacts {
-    /// width and height the way a player shows it, after any rotation
     pub fn shown_size(&self) -> (u32, u32) {
         match self.rotation {
             Some(90 | 270) => (self.height, self.width),
@@ -140,11 +128,9 @@ pub fn is_untagged(tag: Option<&str>) -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioFacts {
-    /// absolute ffprobe stream index, for display
     pub stream_index: usize,
     /// position among the audio streams, what `-map 0:a:N` wants
     pub audio_index: usize,
-    /// ffprobe codec_name, e.g. "pcm_s24le", "aac"
     pub codec: String,
     pub sample_rate: u32,
     pub channels: u16,
@@ -179,7 +165,6 @@ pub enum CheckId {
     SampleRate,
     ChannelLayout,
     MultipleAudioStreams,
-    /// subtitles or captions carried as a separate track
     Subtitles,
     Clipping,
     TruePeak,
@@ -188,14 +173,12 @@ pub enum CheckId {
     SilentChannel,
     ChannelCorrelation,
     ChannelBalance,
-    /// one side much quieter than the other for a stretch
     OneSided,
     Surround,
     Dropouts,
     BlackFrames,
     FrozenFrames,
     Bitrate,
-    /// compressed sound at too low a data rate
     AudioBitrate,
     ColorTags,
     Hdr,
@@ -217,11 +200,9 @@ pub enum CheckId {
     Stutter,
     Flashing,
     Framing,
-    /// not one of the frames a cinema projector plays: 1.85 flat or 2.39 scope
     CinemaContainer,
     DcOffset,
     TestTone,
-    /// a slate, countdown or sync beep left before the film
     Leader,
 }
 
@@ -281,13 +262,9 @@ impl CheckId {
 pub struct Finding {
     pub check: CheckId,
     pub severity: Severity,
-    /// short label, e.g. "Audio clipping"
     pub title: String,
-    /// what we measured, with the numbers and worst timecode
     pub detail: String,
-    /// one sentence on why a festival or an audience would care
     pub why: String,
-    /// how to fix it in Resolve or Premiere, when we know
     pub fix: Option<String>,
     /// where in the file; empty for file-level findings
     pub ranges: Vec<TimeRange>,
@@ -324,15 +301,7 @@ pub fn drop_frames(f: FrameRate) -> u64 {
     }
 }
 
-/// HH:MM:SS:FF as an NLE timeline starting at zero would show it: the
-/// frame count comes from the exact rate, the display from the nominal one,
-/// so 23.976 content drifts from wall-clock exactly like it does in an
-/// editor. 29.97 and 59.94 count drop-frame, HH:MM:SS;FF, the way Premiere
-/// and Final Cut number those timelines and SMPTE defines them: two (or
-/// four) frame numbers skipped each minute except every tenth, so the clock
-/// keeps time. without a frame rate, or with one too far from a whole
-/// number for frames to count seconds right (a 1.5 fps timelapse would run
-/// a third fast), falls back to HH:MM:SS.mmm
+/// ADR-0003
 pub fn timecode(seconds: Seconds, fps: Option<FrameRate>) -> String {
     let t = if seconds.is_finite() {
         seconds.max(0.0)
@@ -421,7 +390,6 @@ mod tests {
 
     #[test]
     fn timecode_fractional_rate_counts_frames_not_seconds() {
-        // 3600 s of 23.976 is 86314 frames, shown against a nominal 24
         assert_eq!(timecode(3600.0, fps(24000, 1001)), "00:59:56:10");
     }
 
@@ -450,9 +418,7 @@ mod tests {
         assert_eq!(timecode(3600.0, ntsc), "01:00:00;00");
         let double = fps(60000, 1001);
         assert_eq!(timecode(3600.0, double), "01:00:00;00");
-        // at 59.94 the first frame of minute one is ;04
         assert_eq!(timecode(3600.0 / (60000.0 / 1001.0), double), "00:01:00;04");
-        // 23.976 has no drop-frame form
         assert_eq!(timecode(60.0, fps(24000, 1001)), "00:00:59:23");
     }
 

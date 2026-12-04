@@ -1,11 +1,7 @@
-//! interleaved f32 PCM for the audio analysers, from chunks handed over by
-//! the one read of the film (read.rs)
-
 use std::sync::mpsc::Receiver;
 
 use crate::Result;
 
-/// where the audio analysers get their samples
 pub trait FrameSource {
     fn channels(&self) -> usize;
     fn sample_rate(&self) -> u32;
@@ -55,7 +51,6 @@ impl FrameSource for Chunks {
         while frames < want {
             if self.pending.len() - self.at < frame_bytes {
                 let Ok(next) = self.rx.recv() else { break };
-                // keep the unread tail and add the new chunk after it
                 self.pending.drain(..self.at);
                 self.at = 0;
                 self.pending.extend_from_slice(&next);
@@ -88,7 +83,6 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::sync_channel(8);
         let samples: Vec<f32> = (0..10).map(|i| i as f32).collect();
         let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        // 40 bytes of stereo in uneven pieces, one cutting a sample in half
         for piece in [&bytes[..6], &bytes[6..19], &bytes[19..]] {
             tx.send(piece.to_vec()).unwrap();
         }

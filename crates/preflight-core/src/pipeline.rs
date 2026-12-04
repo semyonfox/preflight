@@ -17,18 +17,12 @@ use crate::{Error, Result, accel, layout, probe, read, rules};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     Probe,
-    /// the read, when there's no picture to look at
     Audio,
-    /// the read: picture and sound go through together
     Picture,
     Rules,
-    /// the fixer measuring its planned audio chain
     Measure,
-    /// the fixer trying the graphics card on a few seconds of the picture
     Trial,
-    /// the fixer writing the new file
     Fix,
-    /// the fixed file being checked again
     Recheck,
 }
 
@@ -37,7 +31,6 @@ pub struct Progress {
     pub stage: Stage,
     /// 0..1 for the whole job, not just this stage. never goes backwards
     pub fraction: f64,
-    /// seconds until the whole job is done, once there's enough to go on
     pub eta: Option<f64>,
 }
 
@@ -73,7 +66,6 @@ pub struct Measurements {
     pub audio: Option<AudioAnalysis>,
     pub picture: Option<PictureAnalysis>,
     pub seconds: f64,
-    /// the hardware decoder the picture went through, if any
     pub decoded_on: Option<String>,
 }
 
@@ -92,7 +84,6 @@ impl From<Report> for Measurements {
     }
 }
 
-/// the findings for a destination, from measurements already taken
 pub fn judge(m: Measurements, preset: &Preset) -> Report {
     let findings = rules::evaluate(&m.facts, preset, m.audio.as_ref(), m.picture.as_ref());
     let mut report = Report::new(
@@ -142,7 +133,6 @@ impl Pass {
     }
 }
 
-/// shorter than this with no sound is a still image, not a film
 const STILL_SECONDS: f64 = 0.5;
 
 /// a png or jpeg probes as one frame of video with no length. no length
@@ -167,9 +157,7 @@ pub fn check(
     Ok(judge(m, opts.preset))
 }
 
-/// the measuring half of check. `first_look` gets the findings the probe
-/// alone can show (codec, size, rate, shape, sound format) within a second,
-/// while the long read is still going
+/// publish probe-only findings before the long read starts so the result can begin immediately
 pub fn measure(
     tools: &Tools,
     path: &Path,
@@ -328,7 +316,6 @@ mod tests {
     fn a_still_is_an_image_with_no_length_not_any_film_without_one() {
         assert!(is_still(&facts("png", None)));
         assert!(is_still(&facts("mjpeg", Some("0.04"))));
-        // a raw h264 stream has no duration at all, and is still a film
         assert!(!is_still(&facts("h264", None)));
         assert!(!is_still(&facts("mjpeg", Some("30.0"))));
     }

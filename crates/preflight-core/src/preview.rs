@@ -1,6 +1,3 @@
-//! a frame and a few seconds of sound at a flagged moment, so people can see
-//! and hear what a finding is about without opening their editor
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,7 +13,6 @@ const FRAME_WIDTH: u32 = 960;
 /// MPEG-TS); the rest is decoded, so the frame is the one asked for
 const SEEK_RUN_UP: Seconds = 5.0;
 
-/// one jpeg of the first real video stream at `seconds`
 pub fn frame_jpeg(tools: &Tools, path: &Path, seconds: Seconds) -> Result<Vec<u8>> {
     let t = clamp_time(seconds);
     let jump = (t - SEEK_RUN_UP).max(0.0);
@@ -93,7 +89,6 @@ fn clamp_time(t: Seconds) -> Seconds {
 pub(crate) struct TempFile(pub(crate) PathBuf);
 
 impl TempFile {
-    /// a file at a chosen place, removed the same way
     pub(crate) fn at(path: PathBuf) -> Self {
         Self(path)
     }

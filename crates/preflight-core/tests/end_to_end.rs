@@ -1,6 +1,3 @@
-//! the proof the tool works: real files through ffprobe and ffmpeg, judged
-//! against festival-master. these never skip, a missing ffmpeg is a failure
-
 mod common;
 
 use common::*;

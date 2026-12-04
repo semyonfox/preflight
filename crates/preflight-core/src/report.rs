@@ -1,5 +1,3 @@
-//! the result as data, as terminal text, and as a standalone HTML page
-
 use std::fmt::Write as _;
 
 use serde::Serialize;
@@ -16,7 +14,6 @@ use crate::types::{FileFacts, Finding, FrameRate, Severity, TimeRange, Verdict, 
 pub struct PresetSummary {
     pub id: String,
     pub name: String,
-    /// loudness target carried over for the timeline's reference line
     pub target_lufs: Option<f64>,
 }
 
@@ -28,50 +25,16 @@ pub struct Report {
     pub file: FileFacts,
     pub audio: Option<AudioAnalysis>,
     pub picture: Option<PictureAnalysis>,
-    /// as rules::evaluate returned them, already sorted
     pub findings: Vec<Finding>,
     pub verdict: Verdict,
     /// how long the check took, which is the best guess for how long
     /// checking a fixed copy will take
     pub check_seconds: Option<f64>,
-    /// the hardware decoder the picture went through, when one was faster
     pub decoded_on: Option<String>,
 }
 
-/// contract:
-/// - new() fills preflight_version from crate::VERSION, verdict from
-///   Verdict::from_findings, and PresetSummary from the preset
-/// - to_json: serde_json pretty; non-finite floats come out as null, which
-///   is acceptable
-/// - to_text: terminal summary. line 1: file name, codec, WxH, fps,
-///   duration, audio layout/rate; one line per finding "✗ title — detail"
-///   with ✗ for Fail, ! for Warn, · for Info; blank line; "PASS"/"WARN"/
-///   "FAIL" with the preset name. no colour codes, and control characters
-///   from the file (a name can hold an escape sequence) are shown escaped
-/// - to_html: one self-contained page, inline CSS, no JS, no external
-///   assets, dark by default and light when the system asks or it's
-///   printed, system font stack. the page gets sent to other people, so it
-///   names the file but not the folder it's in, and "Fix here" in fixes
-///   and guides points at the Preflight app. sections: header with a
-///   verdict badge, file name and preset; findings grouped Fail/Warn/Info
-///   with title, detail, why, fix and timecode chips (types::timecode with
-///   the video frame rate; show at most 12 chips then "+N more");
-///   spec sheet table from FileFacts (container, duration as timecode,
-///   size in MiB/GiB, codec and profile, resolution, frame rate, aspect,
-///   pix_fmt, scan, colour tags, where timecodes count from, each audio
-///   stream's codec/layout/rate/bits numbered like the findings, the
-///   checked one marked); measurements: integrated loudness, range, true
-///   peak, sample peak, per-channel table (role, rms, peak, active %),
-///   stereo kind and correlation, balance, mono sum loss, surround stats
-///   when present; a loudness timeline as an inline SVG polyline of
-///   short_term points (x = time with timecode ticks, y = −40..0 LUFS, a
-///   dashed line at preset.target_lufs when present); footer with
-///   preflight and ffmpeg versions. every string
-///   that came from the file or the user is HTML-escaped (path, codec
-///   names, layout, finding text)
-/// - unit tests: to_html escapes a path containing `<script>`; to_text
-///   contains each finding title and the verdict word; to_json parses back
-///   and has verdict "fail" when a Fail finding is present
+/// escape file and user text before embedding it in HTML, and keep the source folder private.
+/// escape terminal control characters in text reports. ADR-0005
 impl Report {
     pub fn new(
         preset: &Preset,
@@ -434,7 +397,6 @@ impl Report {
                     let _ = writeln!(
                         h,
                         "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                        // counted from 1 like the "channel 3" in findings
                         c.channel + 1,
                         role_name(c.role),
                         f1(c.rms_dbfs),
@@ -474,7 +436,6 @@ impl Report {
         let last_t = points.iter().map(|p| p.t).fold(0.0, f64::max);
         let span = a.end().max(last_t).max(1.0);
         let x = |t: f64| LEFT + (t / span).clamp(0.0, 1.0) * (W - LEFT);
-        // + 0.0 turns the -0 that 0 LUFS gives into 0
         let y = |lufs: f64| TOP + (-lufs / 40.0).clamp(0.0, 1.0) * H + 0.0;
 
         let mut s = format!(
@@ -665,7 +626,6 @@ pub fn printable(s: &str) -> String {
     out
 }
 
-/// fixes and guides are written for the app; the saved page has no button
 fn in_app(s: &str) -> String {
     s.replace("Fix button here", "Fix button in the Preflight app")
         .replace("Fix here", "Fix in the Preflight app")
@@ -724,7 +684,6 @@ fn f1(x: f64) -> String {
     } else if x == f64::INFINITY {
         "+∞".to_string()
     } else {
-        // avoid printing "-0.0" for tiny negatives
         let r = (x * 10.0).round() / 10.0;
         minus(&format!("{:.1}", if r == 0.0 { 0.0 } else { r }))
     }
@@ -979,7 +938,6 @@ mod tests {
         assert_eq!(html.matches("<span class=\"chip\">").count(), 12);
         assert!(html.contains("+3 more"));
 
-        // left and right clipped over the same stretch make one chip
         let both = vec![TimeRange::new(10.0, 12.0), TimeRange::new(10.0, 12.0)];
         let html = report("a.mov", vec![finding(Severity::Fail, "C", both)], None).to_html();
         assert_eq!(html.matches("<span class=\"chip\">").count(), 1);
@@ -1007,9 +965,7 @@ mod tests {
         assert!(html.contains("viewBox="));
         // −23 LUFS on a 200 px −40..0 axis is 115 below the 8 px top margin
         assert!(html.contains("class=\"target\"") && html.contains("y1=\"123.0\""));
-        // the gated first second sits on the floor
         assert!(html.contains("248.0,208.0"));
-        // and the 0 label clears the top edge
         assert!(html.contains("y=\"12.0\">0<"));
         for label in [">−40<", ">−23<", ">−10<", ">0<"] {
             assert!(html.contains(label), "{label}");
@@ -1138,7 +1094,6 @@ mod tests {
             a.duration = 600.0;
         }
         let html = r.to_html();
-        // ten minutes at most eight ticks: every two minutes
         for t in ["00:02:00:00", "00:04:00:00", "00:08:00:00"] {
             assert!(html.contains(&format!("class=\"t\">{t}<")), "{t}");
         }

@@ -7,23 +7,16 @@ use serde::Serialize;
 
 use crate::types::TimeRange;
 
-/// analysis block length
 const BLOCK_SECONDS: f64 = 0.005;
 /// |x| below this is digital silence, −100 dBFS
 const SILENCE_THRESHOLD: f32 = 1e-5;
-/// shortest silent run that counts
 const SILENCE_MIN_SECONDS: f64 = 0.02;
 /// blocks before a silence that say what it fell from, 20 ms
 const FELL_FROM_BLOCKS: usize = 4;
-/// stand-in level for a block whose rms is exactly zero
 const ZERO_LEVEL_DB: f64 = -200.0;
-/// blocks averaged into the reference, 500 ms
 const REFERENCE_BLOCKS: usize = 100;
-/// how far below the reference a block must fall to start a candidate
 const DROP_DB: f64 = 40.0;
-/// the block before the fall must sit this close to the reference
 const NEAR_REFERENCE_DB: f64 = 10.0;
-/// a block this close below the reference counts as recovered
 const RECOVERED_DB: f64 = 6.0;
 /// candidates longer than this are fades or scene changes, 500 ms
 const MAX_DROP_BLOCKS: u64 = 100;
@@ -47,10 +40,8 @@ pub struct Dropout {
     /// how far the level fell against the preceding half second, dB
     /// (+inf for digital silence after signal)
     pub depth_db: f64,
-    /// the level it fell from, dBFS: for a level drop the reference, for
-    /// digital silence the 20 ms just before it, so silence after a fade
-    /// reads as quiet. −inf when nothing came before. lets rules ignore
-    /// holes nobody could hear
+    /// for silence use the preceding 20 ms, so the end of a fade still reads as quiet
+    /// −inf when no sound came before
     pub reference_db: f64,
 }
 
@@ -61,7 +52,6 @@ pub struct DropoutsResult {
     pub events: Vec<Dropout>,
 }
 
-/// a finished analysis block, positions in frames
 #[derive(Debug, Clone, Copy)]
 struct Block {
     start: u64,
@@ -70,7 +60,6 @@ struct Block {
     silent: bool,
 }
 
-/// digital silence being followed, in frames
 #[derive(Debug)]
 struct SilentRun {
     start: u64,
@@ -78,7 +67,6 @@ struct SilentRun {
     fell_from: Option<f64>,
 }
 
-/// a possible level drop waiting to see whether it comes back
 #[derive(Debug)]
 struct Candidate {
     start: u64,
@@ -92,43 +80,16 @@ struct Candidate {
     blocks_since_deep: u64,
 }
 
-/// contract:
-/// - analysis block of 5 ms; per block, the RMS across all channels mixed
-///   (sqrt of mean of all samples squared) in dB, carried across feed()
-/// - DigitalSilence: ≥ 20 ms of consecutive frames where every channel has
-///   |x| < 1e-5, counted in frames so a gap needn't line up with the
-///   blocks; the event spans the whole run, however long; depth_db = +inf
-///   if signal preceded it, else 0; reference_db is the mean level of the
-///   last 4 blocks with sound before it
-/// - LevelDrop: reference = mean block level over the preceding 500 ms
-///   (100 blocks) that were not themselves inside an event. a block ≥ 40 dB
-///   below the reference where the previous block was within 10 dB of the
-///   reference starts a candidate (or the block before that, when the
-///   previous one is the part-deep edge of the hole and the candidate
-///   starts there); it ends at the first block that climbs back to within
-///   6 dB of the reference in a single step, again allowing one part-deep
-///   edge block after the last deep one. candidates
-///   longer than 500 ms, or that never recover, are dropped (fades and
-///   scene changes, not dropouts). depth_db = reference − min level inside
-/// - a hole that overlaps a DigitalSilence is never also a LevelDrop
-/// - unit tests must cover: white noise at −20 dBFS with 100 ms of zeros at
-///   3.0 s → one DigitalSilence ≈ 3.00–3.10; same noise with 100 ms at
-///   −70 dBFS instead → one LevelDrop with depth ≈ 50; a 2 s linear fade
-///   to silence at the end → no LevelDrop; speech-like bursts: 300 ms of
-///   noise at −20 then 400 ms at −50 repeating → nothing (speech pauses
-///   are shallower than 40 dB); an event split across two feed() calls →
-///   one event
+/// ADR-0002
 pub struct DropoutDetector {
     channels: usize,
     sample_rate: u32,
     block_frames: u64,
     silence_min_frames: u64,
-    /// block being filled: sum of squares, samples so far, all silent so far
     sum_sq: f64,
     samples: u64,
     all_silent: bool,
     block_start: u64,
-    /// the frame being filled: channels so far, all silent so far
     frame: u64,
     frame_channels: usize,
     frame_silent: bool,
@@ -140,9 +101,7 @@ pub struct DropoutDetector {
     /// levels of the latest non-silent blocks outside any event
     reference: VecDeque<f64>,
     prev: Option<Block>,
-    /// level of the block before `prev`
     before_prev_level: Option<f64>,
-    /// whether `prev` went into the reference
     prev_in_reference: bool,
     silent_run: Option<SilentRun>,
     candidate: Option<Candidate>,
@@ -267,7 +226,6 @@ impl DropoutDetector {
         if let Some(mut c) = self.candidate.take() {
             if b.level >= c.reference - RECOVERED_DB {
                 if self.silence_overlaps(c.start, b.start) {
-                    // the silence event already covers this hole
                 } else if c.blocks_since_deep <= RECOVERY_MAX_TRANSITION_BLOCKS {
                     self.events.push(Dropout {
                         range: self.range(c.start, b.start),
@@ -276,11 +234,9 @@ impl DropoutDetector {
                         reference_db: c.reference,
                     });
                 } else {
-                    // crept back up: a fade in, so those blocks were normal
                     self.extend_reference(c.levels);
                 }
             } else if c.blocks >= MAX_DROP_BLOCKS {
-                // too long for a dropout, the quieter level is the new normal
                 self.extend_reference(c.levels);
             } else {
                 c.blocks += 1;
@@ -312,11 +268,7 @@ impl DropoutDetector {
         }
     }
 
-    /// a deep block right after one near the reference starts a candidate.
-    /// like on the way back up, the hole rarely starts on a block edge: when
-    /// it starts a few frames into the previous block, that block is neither
-    /// near nor deep, so the one before it stands in and the candidate
-    /// starts at the part-deep block
+    /// include an edge block when a hole starts mid-block and its level falls between both cut-offs
     fn start_candidate(&mut self, b: &Block) -> Option<Candidate> {
         let reference = self.reference_level()?;
         let prev = self.prev?;
@@ -357,7 +309,6 @@ impl DropoutDetector {
         self.prev_in_reference = in_reference;
     }
 
-    /// ends the silence being followed at frame `end`
     fn close_silent_run(&mut self, end: u64) {
         let Some(run) = self.silent_run.take() else {
             return;
@@ -373,8 +324,6 @@ impl DropoutDetector {
         }
     }
 
-    /// whether a digital silence that counts, finished or still going,
-    /// overlaps frames start..end
     fn silence_overlaps(&self, start: u64, end: u64) -> bool {
         let open = self
             .silent_run
@@ -424,7 +373,6 @@ mod tests {
     struct Rng(u32);
 
     impl Rng {
-        /// uniform in [−1, 1]
         fn next(&mut self) -> f32 {
             self.0 ^= self.0 << 13;
             self.0 ^= self.0 >> 17;
@@ -437,7 +385,6 @@ mod tests {
         (seconds * f64::from(SR)).round() as usize
     }
 
-    /// appends white noise with the given rms level
     fn noise(v: &mut Vec<f32>, rng: &mut Rng, dbfs: f64, seconds: f64) {
         // uniform noise has rms = peak / sqrt(3)
         let peak = (10f64.powf(dbfs / 20.0) * 3f64.sqrt()) as f32;
@@ -541,8 +488,6 @@ mod tests {
         for v in [&drop, &silence] {
             let whole = mono(v);
             assert_eq!(whole.events.len(), 1);
-            // 3.0 s and 3.1 s both fall inside the chunk starting at 147456
-            // frames, so the hole straddles two feed() calls
             let chunked = run(v, 1, CHUNK_FRAMES);
             assert_eq!(summary(&chunked), summary(&whole));
             let ragged = run(v, 1, 1001);
@@ -572,7 +517,6 @@ mod tests {
         let mut v = Vec::new();
         zeros(&mut v, 0.5);
         noise(&mut v, &mut rng, -20.0, 2.0);
-        // ends mid block, so the partial block closes in finish()
         zeros(&mut v, 0.5013);
         let r = mono(&v);
         assert_eq!(r.events.len(), 2, "{:?}", r.events);
@@ -620,7 +564,6 @@ mod tests {
     fn gradual_recovery_is_a_fade_in() {
         let v = noise_with_hole(|v, rng| {
             noise(v, rng, -70.0, 0.1);
-            // 50 ms ramp from −70 back up towards −20
             let mut ramp = Vec::new();
             noise(&mut ramp, rng, -20.0, 0.05);
             let n = ramp.len() as f32;
@@ -799,7 +742,6 @@ mod tests {
         let mut rng = Rng(41);
         let peak = (0.1f64 * 3f64.sqrt()) as f32;
         let mut v: Vec<f32> = (0..3 * rate).map(|_| peak * rng.next()).collect();
-        // off the block grid too
         v.extend((0..37).map(|_| peak * rng.next()));
         v.extend(std::iter::repeat_n(0.0, 882));
         v.extend((0..rate).map(|_| peak * rng.next()));

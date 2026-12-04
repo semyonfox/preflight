@@ -1,5 +1,3 @@
-//! finding and running ffmpeg/ffprobe
-
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -29,7 +27,6 @@ impl Tools {
         })
     }
 
-    /// e.g. "6.1.1-3ubuntu5"
     pub fn ffmpeg_version(&self) -> Result<String> {
         let out = run_checked("ffmpeg", command(&self.ffmpeg).arg("-version"))?;
         let first = String::from_utf8_lossy(&out.stdout)
@@ -50,7 +47,6 @@ impl Tools {
         self.lists("-encoders", name)
     }
 
-    /// the same for a filter, from `ffmpeg -filters`
     pub fn has_filter(&self, name: &str) -> bool {
         self.lists("-filters", name)
     }
@@ -150,7 +146,6 @@ pub(crate) fn lossy_lines(r: impl Read) -> impl Iterator<Item = String> {
     })
 }
 
-/// a child's whole output, decoded lossily
 pub(crate) fn read_lossy(mut r: impl Read) -> String {
     let mut bytes = Vec::new();
     let _ = r.read_to_end(&mut bytes);
@@ -195,7 +190,6 @@ fn find(tool: &'static str, env: &'static str) -> Result<PathBuf> {
     first_in(path.into_iter().chain(mac), tool).ok_or(Error::ToolNotFound { tool, env })
 }
 
-/// the first of `dirs` holding `tool`
 fn first_in(dirs: impl IntoIterator<Item = PathBuf>, tool: &str) -> Option<PathBuf> {
     dirs.into_iter()
         .map(|dir| dir.join(exe_name(tool)))

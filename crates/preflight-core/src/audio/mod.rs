@@ -1,5 +1,3 @@
-//! one decode pass, every audio analyser fed the same chunks
-
 pub mod channels;
 pub mod clipping;
 pub mod dropouts;
@@ -40,7 +38,6 @@ pub struct AudioAnalysis {
     /// timecode is shown in. 0 until the pipeline shifts it there
     #[serde(default)]
     pub start: Seconds,
-    /// seconds of audio actually decoded
     pub duration: Seconds,
     pub clipping: ClippingResult,
     pub loudness: LoudnessResult,
@@ -51,10 +48,7 @@ pub struct AudioAnalysis {
 }
 
 impl AudioAnalysis {
-    /// the analysers count from the first sample; the picture, and every
-    /// timecode a viewer sees, count from the start of the file. a sound
-    /// track that starts late or early is moved onto the file's clock here,
-    /// once, so findings, previews and the black-with-silence pairing agree
+    /// shift audio analysis from the first sample to the file clock used by picture and timecodes
     pub fn shift(&mut self, by: Seconds) {
         if by == 0.0 || !by.is_finite() {
             return;
@@ -89,15 +83,12 @@ impl AudioAnalysis {
         self.loudness.short_term.iter_mut().for_each(|p| p.t += by);
     }
 
-    /// where the sound ends on the file's clock
     pub fn end(&self) -> Seconds {
         self.start + self.duration
     }
 }
 
-/// pulls interleaved f32 frames from the reader and feeds every analyser the
-/// same chunk, then finishes the reader so a failed ffmpeg surfaces as an
-/// error rather than a short film
+/// finish the reader so an ffmpeg failure surfaces as an error instead of a short film
 pub fn analyse(
     reader: impl FrameSource,
     audio_index: usize,
@@ -114,10 +105,7 @@ pub fn analyse(
     )
 }
 
-/// analyse, reporting seconds decoded after each chunk and stopping with
-/// Error::Cancelled once `cancel` is set (dropping the reader kills ffmpeg)
-/// `lossy` says whether the sound went through a lossy codec, which
-/// smears clipping (clipping::lossy_codec)
+/// ADR-0002
 pub fn analyse_with(
     mut reader: impl FrameSource,
     audio_index: usize,
@@ -162,7 +150,6 @@ pub fn analyse_with(
                 break;
             }
             let chunk: Arc<[f32]> = Arc::from(&buf[..frames * channels]);
-            // the meter only hangs up by panicking, which join passes on
             let _ = to_meter.send(chunk.clone());
             clipping.feed(&chunk);
             chans.feed(&chunk);

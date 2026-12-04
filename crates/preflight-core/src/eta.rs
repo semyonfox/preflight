@@ -1,19 +1,4 @@
-//! time left, worked out from how fast each pass is actually going.
-//!
-//! contract:
-//! - Rate follows one pass through the film (0..1) and says how long it has
-//!   left at its pace over the whole pass so far. the whole pass, because a
-//!   recent window chases every change of scene and every turbo boost: on
-//!   real films it swung from half to double the time left and froze the bar
-//!   while the clock caught up. the whole-pass pace makes the bar the share
-//!   of the film done, which is what it should say. it says nothing until it
-//!   has a second of reports to go on
-//! - Meter sends Progress to the caller. the bar is time spent over time
-//!   spent plus time left, so it moves with the clock rather than with
-//!   whichever step reports, and it never goes backwards. until there's a
-//!   time left, the caller's step-based guess stands in
-//! - neither knows about ffmpeg; times are seconds from whenever the caller
-//!   started counting
+//! ADR-0003
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -25,7 +10,6 @@ const MIN_SPAN: f64 = 1.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct Rate {
-    /// the first report: when the pass started and where
     first: Option<(f64, f64)>,
     latest: Option<(f64, f64)>,
 }
@@ -40,7 +24,6 @@ impl Rate {
         self.latest.map_or(0.0, |(_, f)| f)
     }
 
-    /// seconds until the pass reaches the end, at its pace so far
     pub fn left(&self) -> Option<f64> {
         let (t1, f1) = self.latest?;
         if f1 >= 1.0 {
@@ -54,16 +37,14 @@ impl Rate {
         Some((1.0 - f1) * dt / df)
     }
 
-    /// how long the whole pass takes at that pace, from its first report
     pub fn total(&self) -> Option<f64> {
         let (t, _) = self.latest?;
         Some(t - self.first?.0 + self.left()?)
     }
 }
 
-/// another progress line is due after this much movement of the bar
 const STEP: f64 = 0.001;
-/// or this many seconds, so the time left keeps up even when the bar crawls
+/// refresh the time left even when the fraction barely moves
 const RESEND: f64 = 0.25;
 
 struct Sent {
@@ -215,9 +196,7 @@ mod tests {
         let out = |p: Progress| seen.lock().unwrap().push(p);
         let meter = Meter::new(&out);
         meter.send_at(1.0, Stage::Fix, 0.05, None);
-        // 3 s in with 9 s to go is a quarter of the way
         meter.send_at(3.0, Stage::Fix, 0.5, Some(9.0));
-        // the estimate grows; the bar holds rather than sliding back
         meter.send_at(4.0, Stage::Fix, 0.5, Some(30.0));
         meter.done(Stage::Recheck);
         let f = fractions(&seen);

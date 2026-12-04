@@ -1,7 +1,3 @@
-//! black, frozen and interlaced frames, variable frame rate, brightness
-//! levels, black bars, frame-to-frame changes and damaged frames, all
-//! measured during the one read of the film (read.rs)
-
 use serde::Serialize;
 
 use crate::framing::{FramingAnalyser, FramingStats};
@@ -15,13 +11,9 @@ pub struct PictureAnalysis {
     pub black: Vec<TimeRange>,
     /// runs of ≥ 2 s where consecutive frames differ by less than −60 dB
     pub frozen: Vec<TimeRange>,
-    /// idet's multi-frame verdicts over the whole film
     pub interlace: Option<FieldStats>,
-    /// share of frames whose duration differs from the previous one
     pub vfr_ratio: Option<f64>,
-    /// (longest − shortest frame duration) / average, when ffmpeg reports
-    /// it; tells timestamp rounding (mkv's 41/42 ms) from a real variable
-    /// rate (a phone's 19..38 ms)
+    /// duration spread relative to the mean, for telling timestamp rounding apart from variable rates
     pub vfr_spread: Option<f64>,
     /// brightness levels from small samples, two a second
     pub levels: Option<LevelsStats>,
@@ -29,17 +21,13 @@ pub struct PictureAnalysis {
     pub framing: Option<FramingStats>,
     /// every frame against the one before: stray frames, repeats, flashing
     pub motion: Option<MotionStats>,
-    /// what the decoder complained about
     pub damage: Damage,
-    /// when the last frame that decoded shows
     pub last_frame: Option<Seconds>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Damage {
-    /// picture decoder and demuxer incidents: every line logged at one
-    /// picture time is one bad packet or frame, however many lines ffmpeg
-    /// spends on it
+    /// several log lines at the same picture time usually describe a single damaged packet or frame
     pub errors: u64,
     /// roughly when (the picture's time when the error was logged), the
     /// first few
@@ -51,7 +39,6 @@ pub struct Damage {
     pub sound_errors: u64,
     #[serde(default)]
     pub sound_at: Vec<Seconds>,
-    /// a few of the messages, for the technical details
     pub examples: Vec<String>,
 }
 
@@ -63,65 +50,19 @@ pub struct FieldStats {
     pub undetermined: u64,
 }
 
-/// luma samples per second for the levels analyser
 pub const LEVELS_FPS: f64 = 2.0;
-/// sample size; the shape doesn't matter for levels, only the pixel count
 const LEVELS_W: usize = 320;
 const LEVELS_H: usize = 180;
 /// the per-frame copy for frame-to-frame changes; tiny so a long film
 /// costs little
 const MOTION_W: usize = 64;
 const MOTION_H: usize = 36;
-/// a cheap first step down from full size, then a proper average. the
-/// black, freeze and frame-rate detectors run on the small step too: ffmpeg
-/// filters on one thread, and scanning every full-size frame three times
-/// was most of a check's time (a 4K film checks twice as fast this way).
-/// signalstats gets one thread: waking a pool for a 64x36 frame costs more
-/// than the sums do
+/// ADR-0001
 const MOTION_PRE_W: usize = 256;
 const MOTION_PRE_H: usize = 144;
-/// damage times and messages kept
 const DAMAGE_KEEP: usize = 20;
 
-/// contract:
-/// - read.rs runs the ffmpeg; this module owns the picture's part of it:
-///   graphs() reads the first real video stream (0:V:0, which skips
-///   attached pictures) in three filter graphs, each its own -filter_complex
-///   so ffmpeg 7 and later run them on three threads (6.1 runs all graphs
-///   on one). one runs idet on a full-resolution centre crop (at most
-///   640x360, starting on an even line) into [dout] (a null output), one is
-///   sampled at 2 fps, scaled to 320x180 into [lout] for the levels and
-///   bars analysers (Samples), and one is every frame at 256x144 (fast)
-///   through vfrdet,blackdetect=d=0.5:pix_th=0.10,freezedetect=n=-60dB:d=2,
-///   then averaged to 64x36 through signalstats into [mout], whose YAVG and
-///   YDIF the metadata filter logs for the motion analyser (FrameLog). the
-///   samples are the 8-bit Y plane untouched (extractplanes), and
-///   signalstats reads the same plane of 8-bit 4:2:0, so values stay in
-///   video range
-/// - the log runs at `level+info`, so each line carries its level after
-///   the context: `[h264 @ 0x...] [error] ...`. errors from anything but
-///   our own filters count as damage, with the picture time last logged,
-///   and so does a `[warning] corrupt decoded frame`, which is all ffmpeg
-///   says about most frames it patched over. one bad packet logs several
-///   lines (decoder, parser, the ffmpeg front end), so lines at one picture
-///   time are one incident, and the parser's unnamed `[NULL @` lines, which
-///   repeat the decoder, don't count. lines from the sound's decoder
-///   (`aist#`, or its codec name) count apart as sound damage. picture
-///   complaints before the first frame (a stream joined mid-way) don't
-/// - last_frame is the pts_time of the last frame the motion branch saw
-/// - parse_log reads the detector lines from stderr:
-///   `[blackdetect @ 0x...] black_start:4 black_end:5.04 black_duration:1.04`
-///   `[freezedetect @ 0x...] lavfi.freezedetect.freeze_start: 7.2`
-///   `[freezedetect @ 0x...] lavfi.freezedetect.freeze_duration: 2.56`
-///   `[freezedetect @ 0x...] lavfi.freezedetect.freeze_end: 9.76`
-///   `[Parsed_idet_1 @ 0x...] Multi frame detection: TFF: 0 BFF: 0 Progressive: 120 Undetermined: 5`
-///   `[Parsed_vfrdet_2 @ 0x...] VFR:0.105762 (279/2359) min: 19 max: 38 avg: 28`
-///   (the counts are variable/constant frames; min/max/avg are frame
-///   durations in stream ticks and only appear when something varied)
-///   idet and vfrdet print once while the graph is set up and again at the
-///   end, so the last line wins; a freeze_start without a freeze_end
-///   (still frozen at EOF) closes at start + duration if a duration was
-///   logged, else is dropped
+/// ADR-0001
 pub(crate) fn graphs() -> [String; 3] {
     [
         format!(
@@ -141,9 +82,7 @@ pub(crate) fn graphs() -> [String; 3] {
     ]
 }
 
-/// interlacing lives in alternate lines, so idet needs them at full
-/// resolution, but not across the whole frame: the middle is where things
-/// move. the crop starts on an even line so the field order isn't flipped
+/// interlacing lives in alternate lines. crop around the centre without rescaling those lines
 const IDET_W: usize = 640;
 const IDET_H: usize = 360;
 
@@ -151,10 +90,8 @@ const IDET_H: usize = 360;
 /// range to full range, which would put every black below black
 const LUMA: &str = "format=yuv420p,extractplanes=y";
 
-/// bytes in one grey sample from [lout]
 pub(crate) const SAMPLE_BYTES: usize = LEVELS_W * LEVELS_H;
 
-/// the 2 fps grey samples, for levels and bars
 pub(crate) struct Samples {
     levels: LevelsAnalyser,
     framing: FramingAnalyser,
@@ -181,7 +118,6 @@ impl Samples {
     }
 }
 
-/// everything the pass gathered, as one analysis
 pub(crate) fn assemble(log: &str, samples: Samples, frames: FrameLog) -> PictureAnalysis {
     let mut analysis = parse_log(log);
     analysis.levels = Some(samples.levels.finish());
@@ -192,7 +128,6 @@ pub(crate) fn assemble(log: &str, samples: Samples, frames: FrameLog) -> Picture
     analysis
 }
 
-/// the per-frame metadata lines and decoder errors, read as the log goes by
 #[derive(Default)]
 pub(crate) struct FrameLog {
     motion: MotionAnalyser,
@@ -203,7 +138,6 @@ pub(crate) struct FrameLog {
     /// the codec of the sound decoded alongside, whose errors aren't the
     /// picture's
     sound_codec: Option<String>,
-    /// the picture time of the last incident of each kind
     last_picture: Option<f64>,
     last_sound: Option<f64>,
 }
@@ -216,7 +150,6 @@ impl FrameLog {
         }
     }
 
-    /// true if the line was one of ours and is used up
     pub fn take(&mut self, line: &str) -> bool {
         if from_filter(line, "metadata") {
             if let Some(t) = field_after(line, "pts_time:") {
@@ -281,9 +214,7 @@ enum Source {
     Sound,
 }
 
-/// whose damage a log line reports, if it's damage: `[h264 @ 0x...]
-/// [error] ...` from a decoder or demuxer, or a frame the decoder patched
-/// over. our own filters, the scaler and the parser's echo don't count
+/// count decoder and demuxer damage, skipping duplicate parser messages
 fn damage_source(line: &str, sound_codec: Option<&str>) -> Option<Source> {
     let rest = line.strip_prefix('[')?;
     let (context, after) = rest.split_once(" @ ")?;
@@ -310,7 +241,6 @@ fn damage_source(line: &str, sound_codec: Option<&str>) -> Option<Source> {
     })
 }
 
-/// the number right after `key`, up to the next space
 fn field_after(line: &str, key: &str) -> Option<f64> {
     let (_, rest) = line.split_once(key)?;
     parse_secs(rest.split_whitespace().next()?)
@@ -404,7 +334,6 @@ fn from_filter(line: &str, filter: &str) -> bool {
             .is_some_and(|n| n.starts_with('_') && n[1..].bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `Multi frame detection: TFF:     0 BFF:     0 Progressive:   120 Undetermined:     5`
 fn idet_line(line: &str) -> Option<FieldStats> {
     let (_, rest) = line.split_once("Multi frame detection:")?;
     let mut nums = rest
@@ -418,9 +347,7 @@ fn idet_line(line: &str) -> Option<FieldStats> {
     })
 }
 
-/// `VFR:0.105762 (279/2359) min: 19 max: 38 avg: 28` → (ratio, spread).
-/// the outer Option says whether the line is ours, the inner one whether
-/// there were frames to judge
+/// outer None means this is not a VFR report. inner None means ffmpeg omitted the spread
 fn vfrdet_line(line: &str) -> Option<Option<(f64, Option<f64>)>> {
     if !from_filter(line, "vfrdet") {
         return None;
@@ -553,7 +480,6 @@ frame=  250 fps=0.0 q=-0.0 Lsize=N/A time=00:00:09.96 bitrate=N/A speed= 368x
         assert!(approx(&a.black[0], 2.52, 3.52));
         assert_eq!(a.frozen.len(), 1);
         assert!(approx(&a.frozen[0], 4.0, 6.0));
-        // the last report wins over the one printed while the graph is set up
         let i = a.interlace.expect("idet");
         assert_eq!((i.tff, i.bff, i.progressive), (100, 0, 50));
         let v = a.vfr_ratio.expect("vfrdet");
@@ -693,7 +619,6 @@ frame=  250 fps=0.0 q=-0.0 Lsize=N/A time=00:00:09.96 bitrate=N/A speed= 368x
         );
         assert_eq!(d.errors, 0, "{d:?}");
         assert_eq!(d.sound_errors, 1);
-        // mp3 decodes as mp3float
         let d = read_log(
             &[AT_9, "[mp3float @ 0x8] [error] invalid new backstep -1"],
             Some("mp3"),

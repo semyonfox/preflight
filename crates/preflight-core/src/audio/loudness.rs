@@ -35,34 +35,7 @@ pub struct LoudnessResult {
     pub short_term: Vec<LoudnessPoint>,
 }
 
-/// contract:
-/// - new(): EbuR128 configured with I, LRA, SAMPLE_PEAK and S modes;
-///   for_level(): I and SAMPLE_PEAK only, for the fix's measuring rounds,
-///   which never read the range or the timeline. channels mapped from
-///   roles: Left/Right/Center/LeftSurround/RightSurround to their ebur128
-///   channels, Mono to Center (BS.1770 weights a lone channel like centre),
-///   LeftBack/RightBack to the surround channels, Lfe and Other to Unused
-///   so they're excluded from the measurement
-/// - true peak is over half the work, so it runs on a thread of its own:
-///   a second EbuR128 in TRUE_PEAK mode, fed the same chunks, with every
-///   channel mapped Unused so it skips the loudness filter. one thread for
-///   all channels: the crate's oversampler handles a 5.1 frame at once, and
-///   splitting the channels over three threads measured slower (2.3 s
-///   against 2.9 s for 10 minutes of 5.1)
-/// - feed() hands the interleaved chunk straight to add_frames_f32 and, each
-///   time another whole second of audio has gone in, records a
-///   LoudnessPoint from loudness_shortterm. the crate fills its 3 s window
-///   with silence to start with rather than saying it isn't full, so the
-///   points at 1 s and 2 s are None
-/// - finish(): integrated/range become None when the crate reports −inf
-///   (nothing above the gate) or errors; peaks convert from linear with
-///   20·log10, giving −inf for 0
-/// - unit tests must cover: a 1 kHz sine at −23 dBFS peak in both channels
-///   of a stereo pair measures −23.0 LUFS ± 0.1 (EBU Tech 3341 test case 1;
-///   the same sine in one channel only reads −26.0), true peak within
-///   0.1 dB of −23 dBTP; digital silence gives None/−inf; LFE channel
-///   content does not change the integrated value of a 5.1 layout versus
-///   the same fronts alone
+/// ADR-0002
 pub struct LoudnessMeter {
     // None when the crate refused the configuration (no channels, a sample
     // rate it can't filter); finish() then reports silence
@@ -75,7 +48,6 @@ pub struct LoudnessMeter {
     short_term: Vec<LoudnessPoint>,
 }
 
-/// chunks queued for the true-peak thread before feed() waits
 const PEAK_QUEUE: usize = 8;
 
 /// the true-peak thread: takes chunks, gives back each channel's true
@@ -106,7 +78,6 @@ impl PeakWorker {
 /// BS.1770 absolute gate, applied to the short-term timeline too so a quiet
 /// passage reads as a gap rather than −90 LUFS
 const ABSOLUTE_GATE_LUFS: f64 = -70.0;
-/// the short-term window
 const SHORT_TERM_SECONDS: u64 = 3;
 
 fn ebur_channel(role: ChannelRole) -> Channel {
@@ -134,12 +105,10 @@ fn gated(value: Result<f64, ebur128::Error>) -> Option<f64> {
 }
 
 impl LoudnessMeter {
-    /// everything a check reports
     pub fn new(roles: &[ChannelRole], sample_rate: u32) -> Self {
         Self::with(roles, sample_rate, Mode::I | Mode::LRA | Mode::S, true)
     }
 
-    /// integrated loudness and peaks only
     pub fn for_level(roles: &[ChannelRole], sample_rate: u32) -> Self {
         Self::with(roles, sample_rate, Mode::I, false)
     }
@@ -256,8 +225,6 @@ mod tests {
 
     const RATE: u32 = 48_000;
 
-    /// `secs` of a 1 kHz sine at `peak_dbfs`, written into the channels whose
-    /// flag is set, interleaved
     fn tone(peak_dbfs: f64, secs: f64, active: &[bool]) -> Vec<f32> {
         let amp = 10f64.powf(peak_dbfs / 20.0);
         let frames = (secs * f64::from(RATE)) as usize;
@@ -271,7 +238,6 @@ mod tests {
         out
     }
 
-    /// feeds in decoder-sized chunks so the second-boundary splitting runs
     fn measure(roles: &[ChannelRole], samples: &[f32]) -> LoudnessResult {
         let mut m = LoudnessMeter::new(roles, RATE);
         for chunk in samples.chunks(4096 * roles.len()) {
@@ -303,7 +269,6 @@ mod tests {
             r.sample_peak_dbfs
         );
         assert_eq!(r.true_peak_per_channel_dbtp.len(), 2);
-        // a steady tone has no loudness range
         assert!(
             r.range_lu.is_some_and(|lra| lra.abs() < 0.1),
             "{:?}",
@@ -362,7 +327,6 @@ mod tests {
         );
         assert!((integrated(&fronts) + 23.0).abs() < 0.1);
         assert!((integrated(&fronts) - integrated(&with_lfe)).abs() < 1e-9);
-        // its peak still counts though
         assert!((with_lfe.true_peak_per_channel_dbtp[3] + 23.0).abs() < 0.1);
     }
 
@@ -421,7 +385,6 @@ mod tests {
             m.feed(Arc::from(chunk));
         }
         let level = m.finish();
-        // the same sums, chunked differently
         let (a, b) = (integrated(&level), integrated(&full));
         assert!((a - b).abs() < 1e-9, "{a} {b}");
         assert_eq!(level.true_peak_dbtp, full.true_peak_dbtp);

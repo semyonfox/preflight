@@ -7,26 +7,20 @@ use crate::types::TimeRange;
 
 /// |x| at or above this counts as pinned at full scale
 const FULL_SCALE: f32 = 0.999;
-/// shortest same-sign full-scale run that counts as a clip
 const FULL_SCALE_MIN_RUN: u64 = 3;
 /// flat tops quieter than −12 dBFS are left alone
 const FLAT_MIN_LEVEL: f32 = 0.25;
-/// largest step between neighbours that still counts as flat
 const FLAT_MAX_STEP: f32 = 1e-5;
 /// shortest flat run at 48 kHz, scaled with the sample rate
 const FLAT_MIN_RUN_AT_48K: f64 = 6.0;
 /// floor for very low sample rates so a pair of equal samples never counts
 const FLAT_MIN_RUN_FLOOR: u64 = 3;
-/// runs within this of each other share a level
 const FLAT_LEVEL_TOLERANCE: f64 = 1e-4;
-/// runs needed at one level before it reads as upstream clipping
 const FLAT_MIN_REPEATS: usize = 3;
 /// the steps into and out of a flat run must be at least this: clipping
 /// leaves a corner, the slow top of a low tone (or its 16-bit steps) doesn't
 const FLAT_CORNER_STEP: f32 = 1e-4;
-/// a lossy codec ripples a clipped top by a few ten-thousandths and lands a
-/// full-scale clip around −0.5 dBFS, so its flat test is looser: steps up
-/// to this, the run staying within LOSSY_BAND of where it started
+/// lossy encoding ripples clipped tops and often lowers them below full scale. allow both effects
 const LOSSY_MAX_STEP: f32 = 2e-3;
 const LOSSY_BAND: f32 = 0.01;
 /// twice the step that still counts as flat, so a smooth curve can't step
@@ -37,13 +31,11 @@ const LOSSY_LEVEL_TOLERANCE: f64 = 5e-3;
 /// a lossy plateau at or above −1 dBFS was a full-scale clip before the
 /// encode
 const LOSSY_FULL_SCALE: f64 = 0.89;
-/// runs closer than this merge into one region
 const MERGE_GAP_SECONDS: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ClipKind {
-    /// consecutive samples pinned at digital full scale
     FullScale,
     /// consecutive identical samples well below full scale, at a level that
     /// repeats across the file: clipped upstream, then attenuated
@@ -55,7 +47,6 @@ pub struct ClipRegion {
     pub range: TimeRange,
     pub channel: usize,
     pub kind: ClipKind,
-    /// samples inside clip runs within this region
     pub samples: u32,
     /// level the waveform flattened at, dBFS (≈0 for full scale)
     pub level_dbfs: f64,
@@ -63,18 +54,14 @@ pub struct ClipRegion {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ClippingResult {
-    /// merged and sorted by start
     pub regions: Vec<ClipRegion>,
-    /// samples inside clip runs, all channels
     pub clipped_samples: u64,
 }
 
-/// a finished run, in frames
 #[derive(Debug, Clone, Copy)]
 struct Run {
     start: u64,
     len: u64,
-    /// mean |x| over the run
     level: f64,
 }
 
@@ -86,7 +73,6 @@ struct Tracker {
     sum: f64,
     first: f32,
     last: f32,
-    /// the step from the sample before the run into it
     entry: f32,
 }
 
@@ -118,7 +104,6 @@ impl Tracker {
         self.close(rule.min_run, out);
     }
 
-    /// ends the run, keeping it when it is long enough
     fn close(&mut self, min_len: u64, out: &mut Vec<Run>) {
         if self.len >= min_len {
             out.push(Run {
@@ -193,32 +178,7 @@ pub fn lossy_codec(codec: &str) -> bool {
     !lossless
 }
 
-/// contract:
-/// - works per channel on the interleaved stream, carrying state across
-///   feed() calls so runs that straddle a chunk boundary still count
-/// - FullScale run: ≥ 3 consecutive samples with |x| ≥ 0.999 and the same
-///   sign (a single sample touching 0 dBFS is a hot peak, not a clip)
-/// - FlatTop run: ≥ 6 × (sample_rate / 48000) consecutive samples with
-///   |x| ≥ 0.25 (−12 dBFS) whose neighbours differ by ≤ 1e-5, not already a
-///   FullScale run, entered and left by a step of ≥ 1e-4 (clipping makes a
-///   corner, the slow top of a low tone doesn't). a level is only reported
-///   when ≥ 3 runs land on it (within 1e-4) in the same channel: hard
-///   clipping flattens many peaks at exactly one level
-/// - those are exact tests for lossless sound. a lossy codec (lossy_codec)
-///   ripples a clipped top and lands a full-scale clip a little under full
-///   scale, so for it a flat run is ≥ 12 × (rate / 48000) samples with
-///   steps ≤ 2e-3, staying within 0.01 of its first sample, with corners
-///   of ≥ 4e-3. a run at ≥ −1 dBFS is a FullScale clip on its own; a lower
-///   one needs ≥ 3 runs within 5e-3 like the exact test
-/// - runs in the same channel closer than 50 ms merge into one ClipRegion;
-///   the region's level is the run level, samples sums the runs
-/// - level_dbfs = 20·log10(level)
-/// - unit tests must cover: sine hard-clipped at 1.0 → FullScale; sine
-///   hard-clipped at 0.5 then left alone → FlatTop at ≈ −6 dBFS; clean sine
-///   at 0.95 → nothing; 15–40 Hz sines at 0.25–0.7, float and 16-bit, in
-///   both modes → nothing; white noise at −6 dBFS → nothing; a run split
-///   across two feed() calls → one region; a clipped tone through AAC →
-///   caught in lossy mode
+/// ADR-0002
 pub struct ClippingDetector {
     channels: Vec<ChannelState>,
     sample_rate: u32,
@@ -332,7 +292,6 @@ impl ClippingDetector {
     }
 }
 
-/// keeps the flat runs whose level is shared by enough runs in the channel
 fn repeated_levels(runs: &[Run], tolerance: f64) -> Vec<Run> {
     let mut levels: Vec<f64> = runs.iter().map(|r| r.level).collect();
     levels.sort_by(f64::total_cmp);
@@ -445,7 +404,6 @@ mod tests {
                 s ^= s << 13;
                 s ^= s >> 17;
                 s ^= s << 5;
-                // peak 0.5, −6 dBFS
                 s as f32 / u32::MAX as f32 - 0.5
             })
             .collect();
@@ -518,7 +476,6 @@ mod tests {
         flat_run(&mut three);
         three.extend([0.0; 10]);
         let r = run_mono(&three);
-        // 5000 samples apart is over 50 ms, so three separate regions
         assert_eq!(r.regions.len(), 3);
         assert!(r.regions.iter().all(|g| g.kind == ClipKind::FlatTop));
         assert_eq!(r.clipped_samples, 30);
@@ -538,10 +495,8 @@ mod tests {
     fn runs_merge_under_50ms_and_split_over() {
         let mut v = vec![0.0f32; 1000];
         v.extend([1.0; 4]);
-        // 2000 frames ≈ 41.7 ms: merges
         v.extend(vec![0.0; 2000]);
         v.extend([1.0; 4]);
-        // 3000 frames = 62.5 ms: separate
         v.extend(vec![0.0; 3000]);
         v.extend([-1.0; 3]);
         v.extend([0.0; 10]);
@@ -701,7 +656,6 @@ mod tests {
             r.regions
         );
 
-        // clipped, then turned down 6 dB before the encode
         let Some(half) = through_aac("aac-half", 1.0, 0.5) else {
             return;
         };

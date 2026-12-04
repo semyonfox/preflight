@@ -1,7 +1,3 @@
-// the whole app is three screens: start, checking, result. the rust side
-// does the work; this file only shows it. outside the app (opened straight
-// in a browser) dev.js stands in for the backend with sample data
-
 "use strict";
 
 const EDITORS = [
@@ -37,7 +33,6 @@ const VERDICT_COPY = {
   fail: {
     stamp: "Not yet",
     line: "Needs fixing before you send it.",
-    // replaced in renderResult by what the fixes can actually do
     sub: "A festival or lab would likely send this back.",
   },
 };
@@ -71,9 +66,7 @@ const state = {
   path: null,
   outcome: null,
   fixedFrom: null,
-  // the copy on screen was made by "Make a copy as", not a fix
   converted: false,
-  // what's being written: "fix" or "copy", for the progress line
   making: null,
   output: loadOutput(),
   gpu: localStorage.getItem("preflight.gpu") !== "off",
@@ -123,8 +116,6 @@ function tauriApi() {
   };
 }
 
-// screens
-
 // `focus` is what keyboard and screen-reader users land on, so they hear
 // where they are instead of starting again from the top
 function show(id, focus) {
@@ -136,8 +127,6 @@ function show(id, focus) {
 function baseName(path) {
   return String(path).split(/[\\/]/).pop();
 }
-
-// start screen
 
 function renderPresets() {
   const box = $("#presets");
@@ -187,8 +176,6 @@ function renderEditors() {
   }
 }
 
-// an error from friendlyError: the plain sentence, and the raw text tucked
-// away for whoever helps
 function errorNodes(e) {
   const p = document.createElement("p");
   p.textContent = e.text;
@@ -212,9 +199,6 @@ function showStartError(e) {
   el.hidden = !e;
 }
 
-// checking screen: an academy leader that is the progress. it counts 10
-// down to 1, one number per tenth of the work, and the sweep fills once per
-// number, so it reads the same as the bar
 function drawLeader(f) {
   const tenths = f * 10;
   const done = Math.min(9, Math.floor(tenths));
@@ -232,13 +216,9 @@ function pie(cx, cy, r, frac) {
   return `M${cx},${cy} L${cx},${cy - r} A${r},${r} 0 ${large} 1 ${x.toFixed(2)},${y.toFixed(2)} Z`;
 }
 
-// the rust side times each pass and sends its time left. here that's only
-// smoothed into a steady countdown, and the bar keeps moving with the clock
-// between updates. it never goes backwards
-const ETA_EASE = 3; // seconds for a new estimate to take over from the old
+// ADR-0003
+const ETA_EASE = 3;
 const ETA_SETTLE = 1.5; // the first estimates are rough; take them as they come
-// seconds for what's shown to catch up with a new figure, so reports and
-// revised estimates glide in instead of jumping
 const SHOW_EASE = 0.6;
 
 const progress = {
@@ -260,7 +240,6 @@ const progress = {
       const left = this.deadline === null ? 0 : this.deadline - now;
       if (this.deadline === null) this.firstHeard = now;
       if (this.deadline === null || now - this.firstHeard < ETA_SETTLE * 1000 || Math.abs(target - this.deadline) > 0.5 * Math.max(left, 5000)) {
-        // first word, still settling, or way off: take it as it is
         this.deadline = target;
       } else {
         const k = 1 - Math.exp(-(now - this.lastHeard) / 1000 / ETA_EASE);
@@ -270,9 +249,7 @@ const progress = {
     }
     this.fraction = Math.max(this.fraction, p.fraction || 0);
   },
-  // the share done at `now`: what the work reported, or the clock against
-  // the estimate when that's further along, held under 100% until the
-  // result is in
+  // hold the display below 100% until the result arrives, even if the estimate runs out
   target(now) {
     let f = this.fraction;
     if (this.deadline !== null && this.deadline > this.began) {
@@ -317,7 +294,6 @@ const progress = {
   },
 };
 
-// what the probe alone could tell, shown while the long read goes on
 const firstLook = {
   show(findings) {
     const worth = findings.filter((f) => f.severity !== "info").slice(0, 6);
@@ -409,14 +385,11 @@ async function replanIfChanged(asked) {
   }
 }
 
-// Error::Cancelled is exactly "cancelled"; a path can contain the word too
 function isCancel(err) {
   return String(err && err.message ? err.message : err).trim().toLowerCase() === "cancelled";
 }
 
-// what went wrong, in words that say what to do next. `context` is what
-// was going on: "check" only reads the film, "fix" writes the copy where
-// Settings says, "report" writes next to the film or in Documents
+// the same write failure needs different advice for a copy and a report
 function friendlyError(err, context = "check") {
   const raw = String(err && err.message ? err.message : err).trim();
   const plain = (text) => ({ text, detail: raw });
@@ -469,8 +442,6 @@ function friendlyError(err, context = "check") {
   );
 }
 
-// result screen
-
 function renderResult() {
   const o = state.outcome;
   const r = o.report;
@@ -493,7 +464,6 @@ function renderResult() {
     sw.append(opt);
   }
   if (!state.presets.some((p) => p.id === r.preset.id)) {
-    // a preset loaded from a file isn't in the bundled list
     const opt = document.createElement("option");
     opt.value = r.preset.id;
     opt.textContent = r.preset.name;
@@ -660,7 +630,6 @@ function renderFindings(fixable = fixableFindings()) {
   }
 }
 
-// word joiners round the dash keep "00:01:00:00–00:01:12:00" on one line
 function keepRanges(text) {
   return text.replace(/(\d\d:\d\d:\d\d[:;.]\d+)–(?=\d\d:)/g, "$1\u2060–\u2060");
 }
@@ -671,16 +640,11 @@ function guideSteps(finding) {
   return g[state.editor] || g.other || [];
 }
 
-// frame numbers a drop-frame clock skips each minute, as types::drop_frames
 function dropFrames(fps) {
   if (!fps || fps.den !== 1001) return 0;
   return fps.num === 30000 ? 2 : fps.num === 60000 ? 4 : 0;
 }
 
-// same arithmetic as the rust timecode(): frames from the exact rate,
-// display from the nominal one, drop-frame at 29.97 and 59.94, and
-// milliseconds for a rate too far from a whole number for frames to count
-// seconds right
 function timecode(seconds, fps) {
   const t = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
   const pad = (n, w = 2) => String(n).padStart(w, "0");
@@ -858,7 +822,6 @@ function loudnessGraph(points, target, duration) {
     t.setAttribute("class", "loud-target");
     svg.append(t);
   }
-  // gaps where short-term loudness is gated out (silence) break the line
   let d = "";
   let pen = false;
   for (const p of points) {
@@ -875,12 +838,10 @@ function loudnessGraph(points, target, duration) {
 
 function db(v, unit) {
   if (!Number.isFinite(v)) return "silent";
-  // no "-0.0"
   const r = Math.abs(v) < 0.05 ? 0 : v;
   return `${r.toFixed(1)} ${unit}`;
 }
 
-// plain names first, the technical name in brackets for anyone who needs it
 const CODECS = {
   prores: "Apple ProRes",
   dnxhd: "Avid DNxHD/DNxHR",
@@ -947,8 +908,6 @@ function fileSize(bytes) {
   const gib = bytes / 1024 ** 3;
   return gib >= 1 ? gib.toFixed(2) + " GB" : (bytes / 1024 ** 2).toFixed(1) + " MB";
 }
-
-// fixing
 
 function openFixSheet() {
   const o = state.outcome;
@@ -1018,7 +977,6 @@ function tickedFixes() {
   return [...document.querySelectorAll("#fix-list input:checked")].map((i) => i.value);
 }
 
-// "4.8 GB" or "650 MB", like the size in the fix descriptions
 function aboutSize(bytes) {
   const gb = bytes / 1e9;
   if (gb >= 10) return `${gb.toFixed(0)} GB`;
@@ -1026,7 +984,6 @@ function aboutSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
 
-// "about a minute", "about 25 minutes", "about 2 hours 10 minutes"
 function aboutTime(seconds) {
   const minutes = Math.round(seconds / 60);
   if (minutes <= 1) return "about a minute";
@@ -1044,7 +1001,6 @@ const LOSS_WORDS = {
   clear: "a clear drop in quality",
 };
 
-// "VMAF 96 of 100" or "SSIM 0.985", on the hardest part sampled
 function scoreText(score) {
   return score.metric === "vmaf" ? `VMAF ${Math.floor(score.worst)} of 100` : `SSIM ${score.worst.toFixed(3)}`;
 }
@@ -1056,10 +1012,7 @@ function soundText(sound, hasSound) {
   return "Sound: rewritten uncompressed, so nothing is lost.";
 }
 
-// what a copy comes to: its size against the room where it goes, how long
-// it takes, and what happens to picture and sound. the quick guess shows at
-// once; a few seconds encoded replace it when the picture is re-encoded.
-// `sheet` is "fix" or "convert", the prefix of that sheet's lines
+// show the rough estimate first, then replace it with the sample encode when it finishes
 let sizeSeq = 0;
 async function copyLines(sheet, ids, output, reencodes) {
   const part = (name) => $(`#${sheet}-${name}`);
@@ -1100,7 +1053,6 @@ async function copyLines(sheet, ids, output, reencodes) {
     if (ticket === sizeSeq) line.hidden = sound.hidden = true;
   }
   picture.hidden = false;
-  // the format is only worth changing for a picture that's re-encoded
   if (change) change.hidden = !reencodes;
   if (!reencodes) {
     pictureText.textContent = "Picture: copied exactly as it is, so nothing is lost.";
@@ -1119,7 +1071,6 @@ async function copyLines(sheet, ids, output, reencodes) {
       const times = Math.round(p.processor[1] / Math.max(p.encode_seconds, 1));
       if (times >= 2) said += ` The graphics card does it about ${times} times faster than the processor.`;
     }
-    // only H.264 and H.265 have a quality to turn up
     if ((loss === "visible" || loss === "clear") && ["h264", "hevc"].includes(e.format)) {
       said += output.quality === "best" ? " For a closer copy, choose ProRes." : " For a closer copy, choose Best quality or ProRes.";
     }
@@ -1130,7 +1081,6 @@ async function copyLines(sheet, ids, output, reencodes) {
   }
 }
 
-// the fix sheet's lines for the ticked fixes
 function sizeCheck() {
   const ids = tickedFixes();
   $("#fix-go").disabled = ids.length === 0;
@@ -1148,7 +1098,6 @@ function sizeCheck() {
   copyLines("fix", ids, state.output, reencodes);
 }
 
-// a copy won't fit where it goes: save copies in another folder from now on
 async function chooseFolder(sheet) {
   let folder;
   try {
@@ -1175,8 +1124,6 @@ async function chooseFolder(sheet) {
   sizeCheck();
 }
 
-// "Make a copy as": the film in another format, whatever the findings.
-// the format and quality picked here are remembered apart from Settings
 const convertSheet = {
   choice: (() => {
     try {
@@ -1228,7 +1175,6 @@ const convertSheet = {
   },
 };
 
-// a fixed copy, or with `output` a converted one
 async function runFix(ids, output = state.output) {
   const source = state.path;
   const mine = nextAttempt();
@@ -1258,7 +1204,6 @@ async function runFix(ids, output = state.output) {
   }
 }
 
-// `e` is a friendlyError result, or just { text }
 function alertBanner(e, kind = "warn") {
   const banner = $("#fixed-banner");
   banner.hidden = false;
@@ -1266,8 +1211,6 @@ function alertBanner(e, kind = "warn") {
   banner.replaceChildren(...errorNodes(e));
 }
 
-
-// settings
 
 const VIDEO_NAMES = {
   auto: "whatever the destination prefers",
@@ -1303,7 +1246,6 @@ const settings = {
     $("#settings").returnValue = "";
     $("#settings").showModal();
   },
-  // keeps the hints and the disabled bits in step with what's picked
   sync() {
     const video = $("#set-video").value;
     $("#set-video-hint").textContent = VIDEO_HINTS[video] || "";
@@ -1338,7 +1280,6 @@ const settings = {
     localStorage.setItem("preflight.output", JSON.stringify(state.output));
     state.gpu = $("#set-gpu").checked;
     localStorage.setItem("preflight.gpu", state.gpu ? "auto" : "off");
-    // the fix list and file name on screen depend on these
     if (state.outcome && $("#screen-result").hasAttribute("data-active")) {
       try {
         const o = await api.replan(state.preset, state.output);
@@ -1398,8 +1339,6 @@ const settings = {
   reopenFix: false,
 };
 
-// wiring
-
 async function choose() {
   try {
     const picked = await api.pickFile();
@@ -1447,7 +1386,6 @@ function wire() {
       said = "Couldn't save";
       alertBanner(friendlyError(err, "report"));
     }
-    // the result reads at full strength while the button waits to reset
     btn.textContent = said;
     btn.dataset.said = "";
     setTimeout(() => {
@@ -1481,7 +1419,6 @@ function wire() {
         note(`Still working on ${$("#checking-file").textContent}. Stop it first, or drop the new film when it's done.`);
         return;
       }
-      // on the start screen or a result, a new film starts a new check
       runCheck(paths[0], paths.length);
     },
   });

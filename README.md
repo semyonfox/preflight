@@ -138,6 +138,7 @@ crates/preflight-cli    preflight check | fix | convert | probe | presets
 app/                    the desktop app (Tauri 2): src-tauri/ and a plain
                         HTML/CSS/JS ui/ with no build step
 .githooks/              the pre-commit file size check and its baseline
+docs/adr/               decisions that need more than a local comment
 ```
 
 A check reads the file once: one ffmpeg decodes picture and sound together,
@@ -228,6 +229,17 @@ The hook in `.githooks/pre-commit` stops a commit that stages a file over
 generated and vendored files don't count. Files that were already over when
 it came in are listed in `.githooks/token-baseline`, which may only shrink:
 delete a line once its file is split. CI runs the same check on every file.
+
+CI also checks how many comment lines each source file has. Keep short
+comments that explain decisions and use [the ADRs](docs/adr/) for longer
+reasoning shared across files. The check covers the languages used in this
+repo and skips generated and vendored files, fixtures and migrations.
+Tool directives, licence headers, shebangs and `ADR-NNNN` pointers are
+exempt. A new file starts with zero. When you remove comments, lower the
+file's count. When you need to add lines, raise that file's count in the
+same PR so reviewers can see it. Run
+`python3 scripts/check-comments.py --update` after adding new files to
+Git, then `python3 scripts/check-comments.py` to verify the counts.
 
 The app needs the Tauri prerequisites (on Linux, webkit2gtk-4.1) and the
 Tauri CLI:
