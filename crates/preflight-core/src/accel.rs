@@ -107,9 +107,8 @@ fn available(tools: &Tools) -> &'static [String] {
     })
 }
 
-/// seconds of film per second of wall clock through the picture graph,
-/// between the first and last progress report; None if it went wrong, hung
-/// or was cancelled
+/// measure speed between progress reports to exclude decoder start-up.
+/// failed, stalled and cancelled trials give no rate
 fn speed(
     tools: &Tools,
     path: &Path,

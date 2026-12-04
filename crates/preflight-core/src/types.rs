@@ -59,9 +59,8 @@ pub struct FileFacts {
     pub video: Option<VideoFacts>,
     /// every audio stream, in ffprobe order
     pub audio: Vec<AudioFacts>,
-    /// mov/mp4 only: whether the index comes before the media, so a player
-    /// can start before the whole file has arrived. None for other
-    /// containers or when the boxes couldn't be read
+    /// whether a MOV or MP4 can start from an incomplete download.
+    /// None for other containers or unreadable boxes
     #[serde(default)]
     pub fast_start: Option<bool>,
     #[serde(default)]

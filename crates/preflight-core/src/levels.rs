@@ -1,7 +1,5 @@
-//! brightness levels from small luma samples of the picture: shots that go
-//! past video black or white, files whose levels look like full range while
-//! tagged as video range, and the washed-out look of levels squeezed twice.
-//! works on 8-bit Y planes; the picture pass scales and converts for us
+//! use the picture pass's 8-bit Y samples to measure levels in video range.
+//! ADR-0001
 
 use serde::Serialize;
 

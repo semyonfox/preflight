@@ -2324,10 +2324,8 @@ fn partial_path(out: &Path) -> PathBuf {
     out.with_file_name(format!(".{name}.{}.partial.{ext}", run_tag()))
 }
 
-/// moves the finished copy to `out`, or the next free " 2", " 3" name,
-/// never replacing a file: a hard link fails when the name is taken, where
-/// a rename would quietly overwrite. drives that can't link (FAT, exFAT)
-/// get a check and a rename instead, which can race with another writer
+/// publish with a hard link so a taken name cannot be overwritten.
+/// filesystems without links use a check and rename, which can race with another writer
 fn move_into_place(partial: &Path, out: &Path) -> std::io::Result<PathBuf> {
     let mut target = free_path(out);
     for _ in 0..1000 {
