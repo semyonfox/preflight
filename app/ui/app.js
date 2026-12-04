@@ -77,9 +77,8 @@ const state = {
   making: null,
   output: loadOutput(),
   gpu: localStorage.getItem("preflight.gpu") !== "off",
-  // the check or fix on screen. cancel names this one, and a later run
-  // cannot clear it
-  attempt: 0,
+  // the shell outlives a webview reload, so the sequence does too
+  attempt: Number(sessionStorage.getItem("preflight.attempt")) || 0,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -362,6 +361,7 @@ function note(text) {
 
 function nextAttempt() {
   state.attempt += 1;
+  sessionStorage.setItem("preflight.attempt", String(state.attempt));
   return state.attempt;
 }
 
@@ -1485,8 +1485,14 @@ function wire() {
       runCheck(paths[0], paths.length);
     },
   });
-  api.onProgress((p) => progress.set(p));
-  api.onFirstLook((f) => firstLook.show(f));
+  const isCurrentRun = (attempt) =>
+    attempt === state.attempt && $("#screen-checking").hasAttribute("data-active");
+  api.onProgress((p) => {
+    if (isCurrentRun(p.attempt)) progress.set(p);
+  });
+  api.onFirstLook(({ attempt, findings }) => {
+    if (isCurrentRun(attempt)) firstLook.show(findings);
+  });
   api.onOpened((path) => {
     if (!$("#screen-checking").hasAttribute("data-active")) runCheck(path);
   });
