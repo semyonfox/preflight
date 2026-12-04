@@ -1174,7 +1174,7 @@ pub fn output_path_for(src: &Path, report: &Report, preset: &Preset, output: &Ou
             format!("{stem} - fixed {n}.{ext}")
         };
         let candidate = dir.join(name);
-        if !candidate.exists() {
+        if !taken(&candidate) {
             return candidate;
         }
         n += 1;
@@ -1232,7 +1232,7 @@ fn base_stem(stem: &str) -> &str {
 }
 
 fn free_path(path: &Path) -> PathBuf {
-    if !path.exists() {
+    if !taken(path) {
         return path.to_path_buf();
     }
     let stem = path
@@ -1245,8 +1245,13 @@ fn free_path(path: &Path) -> PathBuf {
         .unwrap_or_default();
     (2..)
         .map(|n| path.with_file_name(format!("{stem} {n}{ext}")))
-        .find(|p| !p.exists())
+        .find(|p| !taken(p))
         .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// a broken symlink takes the name too: `exists` follows it and says no
+fn taken(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
 }
 
 /// mp4 only for a screener-style delivery that started as mp4; everything
@@ -3191,6 +3196,12 @@ mod tests {
         assert_eq!(free_path(&want), want);
         let _ = std::fs::write(&want, b"x");
         assert_eq!(free_path(&want), dir.join("Night - fixed 2.mov"));
+        #[cfg(unix)]
+        {
+            let link = dir.join("Night - fixed 2.mov");
+            let _ = std::os::unix::fs::symlink(dir.join("gone"), &link);
+            assert_eq!(free_path(&want), dir.join("Night - fixed 3.mov"));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

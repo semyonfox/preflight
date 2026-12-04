@@ -23,7 +23,7 @@
   "crates/preflight-core/src/error.rs": 3,
   "crates/preflight-core/src/estimate.rs": 40,
   "crates/preflight-core/src/eta.rs": 7,
-  "crates/preflight-core/src/fix.rs": 189,
+  "crates/preflight-core/src/fix.rs": 190,
   "crates/preflight-core/src/framing.rs": 3,
   "crates/preflight-core/src/guides.rs": 6,
   "crates/preflight-core/src/layout.rs": 5,
