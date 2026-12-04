@@ -20,6 +20,9 @@ measured, why a festival would care, and how to fix it in DaVinci Resolve,
 Premiere Pro, Final Cut Pro, CapCut or any other app. Click a timecode to see
 that frame and hear the few seconds around it.
 
+When a newer check or fix starts, it stops the previous one. Only the
+latest run can update the progress or result shown in the window.
+
 **Fix it for me** writes a new copy next to your file, or in the folder
 chosen in Settings, and checks it again. Your original is never touched. The
 copy is called `<name> - fixed.mov` (or `.mp4` for a web file), with a

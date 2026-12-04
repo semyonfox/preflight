@@ -12,10 +12,8 @@
   const wanted = params.get("verdict") || "fail";
   const listeners = [];
   const lookers = [];
-  // attempts the design preview has been told to stop. starting one never
-  // removes it from this set, which is the bug the real shell used to have.
   const cancelled = new Set();
-  let live = null;
+  let latest = 0;
 
   const presets = [
     { id: "galway-fleadh", name: "Galway Film Fleadh", summary: "ProRes or H.264, 24/25 fps, 1080p+" },
@@ -306,23 +304,24 @@
   }
 
   function claim(attempt) {
-    const id = Number(attempt) || 0;
-    if (live !== null && live !== id) cancelled.add(live);
-    live = id;
-    return id;
+    if (attempt <= latest) throw new Error("cancelled");
+    latest = attempt;
+    for (const id of cancelled) {
+      if (id < latest) cancelled.delete(id);
+    }
+    if (cancelled.has(attempt)) throw new Error("cancelled");
+  }
+
+  function stopped(attempt) {
+    return attempt !== latest || cancelled.has(attempt);
   }
 
   function fakeWork(stages, attempt) {
-    const mine = claim(attempt);
     return new Promise((resolve, reject) => {
-      if (cancelled.has(mine)) {
-        reject(new Error("cancelled"));
-        return;
-      }
       let i = 0;
       let f = 0;
       const timer = setInterval(() => {
-        if (cancelled.has(mine)) {
+        if (stopped(attempt)) {
           clearInterval(timer);
           reject(new Error("cancelled"));
           return;
@@ -339,7 +338,7 @@
         }
         const tick = window.PREFLIGHT_DEV_TICK || 120;
         const ticksLeft = (stages.length - i - f) / 0.08;
-        emit({ stage: stages[i], fraction: (i + f) / stages.length, eta: (ticksLeft * tick) / 1000 });
+        emit({ attempt, stage: stages[i], fraction: (i + f) / stages.length, eta: (ticksLeft * tick) / 1000 });
       }, window.PREFLIGHT_DEV_TICK || 120);
     });
   }
@@ -352,16 +351,17 @@
     api: {
       presets: async () => presets,
       check: async (path, preset, output, gpu, attempt) => {
-        const mine = claim(attempt);
+        claim(attempt);
         setTimeout(() => {
-          if (cancelled.has(mine)) return;
-          const look = sample(wanted, preset).report.findings.filter((f) => PROBE_CHECKS.includes(f.check));
-          for (const fn of lookers) fn(look);
+          if (stopped(attempt)) return;
+          const findings = sample(wanted, preset).report.findings.filter((f) => PROBE_CHECKS.includes(f.check));
+          for (const fn of lookers) fn({ attempt, findings });
         }, 300);
-        await fakeWork(["probe", "audio", "picture", "rules"], mine);
+        await fakeWork(["probe", "audio", "picture", "rules"], attempt);
         return sample(wanted, preset, output);
       },
       fix: async (path, preset, ids, output, gpu, attempt) => {
+        claim(attempt);
         await fakeWork(["measure", "fix", "recheck"], attempt);
         const o = sample("pass", preset, output);
         const dir = output && output.folder ? output.folder : path.replace(/[\\/][^\\/]*$/, "");
@@ -403,7 +403,7 @@
         return `${output.folder || "/home/you/Films"}/Night Ferry - final v3 - ${label}.${mp4 ? "mp4" : "mov"}`;
       },
       pickFolder: async () => "/home/you/Films/Fixed copies",
-      cancel: async (attempt) => { cancelled.add(Number(attempt) || 0); },
+      cancel: async (attempt) => { if (attempt >= latest) cancelled.add(attempt); },
       frame: async () => tinyFrame,
       snippet: async () => "",
       reveal: async () => {},

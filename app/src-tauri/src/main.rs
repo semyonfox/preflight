@@ -21,7 +21,7 @@ use preflight_core::pipeline::{self, Progress, Stage};
 use preflight_core::preset::{self, Preset};
 use preflight_core::preview;
 use preflight_core::report::Report;
-use preflight_core::runs::Runs;
+use preflight_core::runs::{Completion, Runs};
 use preflight_core::tools::Tools;
 use preflight_core::types::{CheckId, Finding};
 use serde::Serialize;
@@ -29,7 +29,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 #[derive(Default)]
 struct AppState {
-    /// one flag per check or fix, so starting one cannot clear a cancel
+    /// which check or fix owns the result
     runs: Mutex<Runs>,
     /// the report on screen
     last: Mutex<Option<Shown>>,
@@ -186,10 +186,17 @@ struct FixDone {
 
 #[derive(Clone, Serialize)]
 struct ProgressEvent {
+    attempt: u64,
     stage: &'static str,
     fraction: f64,
     /// seconds left, once the core has timed enough to say
     eta: Option<f64>,
+}
+
+#[derive(Clone, Serialize)]
+struct FirstLookEvent {
+    attempt: u64,
+    findings: Vec<Finding>,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -215,12 +222,13 @@ fn stage_name(stage: Stage) -> &'static str {
     }
 }
 
-fn emitter(app: &AppHandle) -> impl Fn(Progress) + Send + Sync + 'static {
+fn emitter(app: &AppHandle, attempt: u64) -> impl Fn(Progress) + Send + Sync + 'static {
     let app = app.clone();
     move |p: Progress| {
         let _ = app.emit(
             "progress",
             ProgressEvent {
+                attempt,
                 stage: stage_name(p.stage),
                 fraction: p.fraction,
                 eta: p.eta,
@@ -280,39 +288,46 @@ async fn check(
     let output = output.unwrap_or_default();
     // counted before the flag is taken, so closing the window sees the run
     let _busy = Busy::start(&state.busy);
-    let cancel = runs(&state).begin(attempt);
-    if cancel.load(Ordering::SeqCst) {
-        return Err(preflight_core::Error::Cancelled.to_string());
-    }
-    // measured before and unchanged: only the judging is new
-    if let Some((known, carried)) = recall(&state, &path) {
-        let preset = preset::load(&preset).map_err(err)?;
-        let mut report = pipeline::judge(known.into(), &preset);
-        fix::restore_carried(&mut report, &carried);
-        show(&state, FilmKey::of(&path), &report)?;
-        return Ok(outcome(report, &preset, &output));
-    }
+    let cancel = runs(&state).begin(attempt).map_err(err)?;
     // taken before the read, so the measurements and the key describe the
     // same file
     let key = FilmKey::of(&path);
-    let progress = emitter(&app);
-    let first = app.clone();
-    let result = blocking(move || {
-        let tools = Tools::locate().map_err(err)?;
-        let preset = preset::load(&preset).map_err(err)?;
-        let opts = pipeline::Options {
-            gpu: gpu.unwrap_or(true),
-            ..pipeline::Options::new(&preset)
-        };
-        let first_look = |findings: Vec<Finding>| {
-            let _ = first.emit("first-look", findings);
-        };
-        let m = pipeline::measure(&tools, &path, &opts, &progress, &first_look, &cancel)
-            .map_err(err)?;
-        Ok(outcome(pipeline::judge(m, &preset), &preset, &output))
-    })
-    .await?;
-    remember(&state, key.clone(), &result.report);
+    let cached = recall(&state, &path);
+    let measured = cached.is_none();
+    let result = async {
+        // measured before and unchanged: only the judging is new
+        if let Some((known, carried)) = cached {
+            let preset = preset::load(&preset).map_err(err)?;
+            let mut report = pipeline::judge(known.into(), &preset);
+            fix::restore_carried(&mut report, &carried);
+            return Ok(outcome(report, &preset, &output));
+        }
+        let progress = emitter(&app, attempt);
+        blocking(move || {
+            let tools = Tools::locate().map_err(err)?;
+            let preset = preset::load(&preset).map_err(err)?;
+            let opts = pipeline::Options {
+                gpu: gpu.unwrap_or(true),
+                ..pipeline::Options::new(&preset)
+            };
+            let first_look = |findings| {
+                let _ = app.emit("first-look", FirstLookEvent { attempt, findings });
+            };
+            let m = pipeline::measure(&tools, &path, &opts, &progress, &first_look, &cancel)
+                .map_err(err)?;
+            Ok(outcome(pipeline::judge(m, &preset), &preset, &output))
+        })
+        .await
+    }
+    .await;
+    let mut runs = runs(&state);
+    if runs.finish(attempt) != Completion::Current {
+        return Err(preflight_core::Error::Cancelled.to_string());
+    }
+    let result = result?;
+    if measured {
+        remember(&state, key.clone(), &result.report);
+    }
     show(&state, key, &result.report)?;
     Ok(result)
 }
@@ -347,25 +362,23 @@ async fn fix(
         cpu_only: !gpu.unwrap_or(true),
         ..output.unwrap_or_default()
     };
+    let _busy = Busy::start(&state.busy);
+    let cancel = runs(&state).begin(attempt).map_err(err)?;
     // a sample encode would only slow the real one down
     stop_estimate(&state);
-    let _busy = Busy::start(&state.busy);
-    let cancel = runs(&state).begin(attempt);
-    if cancel.load(Ordering::SeqCst) {
-        return Err(preflight_core::Error::Cancelled.to_string());
-    }
-    let progress = emitter(&app);
-    // the report on screen only if the film hasn't been exported again
-    // since it was measured
-    let now = FilmKey::of(&path);
-    let source = state
-        .last
-        .lock()
-        .map_err(err)?
-        .clone()
-        .filter(|s| s.report.file.path == path && s.key.is_some() && s.key == now)
-        .map(|s| s.report);
+    let progress = emitter(&app, attempt);
     let done = blocking(move || {
+        // the report on screen only if the film hasn't been exported again
+        // since it was measured
+        let now = FilmKey::of(&path);
+        let source = app
+            .state::<AppState>()
+            .last
+            .lock()
+            .map_err(err)?
+            .clone()
+            .filter(|s| s.report.file.path == path && s.key.is_some() && s.key == now)
+            .map(|s| s.report);
         let tools = Tools::locate().map_err(err)?;
         let preset = preset::load(&preset).map_err(err)?;
         // the fix plan needs the measurements, so re-check if the window
@@ -396,7 +409,13 @@ async fn fix(
             outcome: outcome(fixed, &preset, &output),
         })
     })
-    .await?;
+    .await;
+    let mut runs = runs(&state);
+    // a copy already saved still belongs to this run if no newer one took over
+    if runs.finish(attempt) == Completion::Superseded {
+        return Err(preflight_core::Error::Cancelled.to_string());
+    }
+    let done = done?;
     let key = FilmKey::of(&done.output);
     remember(&state, key.clone(), &done.outcome.report);
     show(&state, key, &done.outcome.report)?;
