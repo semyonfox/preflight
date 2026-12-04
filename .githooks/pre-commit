@@ -159,12 +159,16 @@ if [ -f "$baseline" ]; then
   done < "$baseline"
 fi
 
-# the baseline may only shrink. in the hook, compare the staged one with HEAD
+# the baseline may only shrink. in the hook, compare the staged one with HEAD.
+# a commit that brings the baseline in has nothing to compare with
 added=
-if [ "$mode" = staged ] && git rev-parse -q --verify HEAD >/dev/null; then
-  added=$(git diff --cached HEAD -- "$baseline" | grep '^+[^+]' || true)
-elif [ -n "$base" ]; then
-  added=$(git diff "$base" HEAD -- "$baseline" | grep '^+[^+]' || true)
+[ "$mode" = staged ] && base=HEAD
+if [ -n "$base" ] && git cat-file -e "$base:$baseline" 2>/dev/null; then
+  if [ "$mode" = staged ]; then
+    added=$(git diff --cached "$base" -- "$baseline" | grep '^+[^+#]' || true)
+  else
+    added=$(git diff "$base" HEAD -- "$baseline" | grep '^+[^+#]' || true)
+  fi
 fi
 if [ -n "$added" ]; then
   failed=1
