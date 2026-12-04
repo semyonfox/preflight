@@ -17,6 +17,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: no em dashes in markdown
+        run: |
+          if git ls-files -z '*.md' | xargs -0 grep -nF "$(printf '\342\200\224')"; then
+            echo "replace the em dashes above"
+            exit 1
+          fi
       # 6.1, the oldest ffmpeg the README supports, with libx264 and libx265
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: dtolnay/rust-toolchain@stable
