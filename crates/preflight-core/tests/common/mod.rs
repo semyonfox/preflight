@@ -1,6 +1,3 @@
-//! fixtures built at test time with hound and ffmpeg, and the full
-//! probe → decode → analyse → rules → report pipeline over the public api
-
 // each test crate uses its own subset of these
 #![allow(dead_code)]
 
@@ -32,7 +29,6 @@ pub fn db_to_amp(db: f64) -> f64 {
     10f64.powf(db / 20.0)
 }
 
-/// how the stereo WAV is turned into the film under test
 pub struct Video {
     pub rate: u32,
     pub filter: Option<&'static str>,
@@ -109,7 +105,6 @@ pub fn fixture(name: &str, video: &Video, samples: impl Fn(f64) -> [f64; 2]) -> 
     fixture_for(name, video, DURATION_S, samples)
 }
 
-/// fixture, `seconds` long
 pub fn fixture_for(
     name: &str,
     video: &Video,
@@ -206,7 +201,6 @@ fn write_wav(path: &Path, seconds: f64, channels: u16, samples: &impl Fn(f64) ->
             "samples() must give one value per channel"
         );
         for x in frame {
-            // the clamp is the hard clip for the clipped fixture
             let s = (x.clamp(-1.0, 1.0) * 8_388_607.0).round() as i32;
             ok(w.write_sample(s), "writing fixture wav");
         }

@@ -1,6 +1,4 @@
-//! which speaker each interleaved channel feeds. we decode with ffmpeg to
-//! interleaved f32 without remapping, so sample order follows ffmpeg's native
-//! order for the layout tag ffprobe reported
+//! ADR-0002
 
 use serde::{Deserialize, Serialize};
 
@@ -19,13 +17,7 @@ pub enum ChannelRole {
     Other,
 }
 
-/// roles per channel index, in ffmpeg's order for the tag (`ffmpeg
-/// -layouts`). a missing or "unknown" tag falls back on the channel count:
-/// 6 channels is nearly always 5.1 in ffmpeg order, and rules.rs flags that
-/// assumption to the user. a tag that names a layout this doesn't map is
-/// never guessed at: its channels are Other, so a 6.0 file's back centre
-/// isn't read as an LFE. ffprobe's own spelling of a custom order, "6
-/// channels (FL+FR+...)", is read channel by channel
+/// ADR-0002
 pub fn channel_roles(layout: Option<&str>, channels: u16) -> Vec<ChannelRole> {
     use ChannelRole::*;
     let n = usize::from(channels);
@@ -168,8 +160,6 @@ pub fn is_surround(roles: &[ChannelRole]) -> bool {
     roles.len() >= 5 && roles.contains(&ChannelRole::Center)
 }
 
-/// indices of the L and R channels, for stereo files and the front pair of
-/// surround layouts
 pub fn front_pair(roles: &[ChannelRole]) -> Option<(usize, usize)> {
     let left = roles.iter().position(|r| *r == ChannelRole::Left)?;
     let right = roles.iter().position(|r| *r == ChannelRole::Right)?;
@@ -180,7 +170,6 @@ pub fn index_of(roles: &[ChannelRole], role: ChannelRole) -> Option<usize> {
     roles.iter().position(|r| *r == role)
 }
 
-/// human name for findings, e.g. "right", "centre", "LFE"
 pub fn role_name(role: ChannelRole) -> &'static str {
     match role {
         ChannelRole::Mono => "mono",
@@ -235,7 +224,6 @@ mod tests {
             channel_roles(Some("6.0"), 6),
             vec![Left, Right, Center, Other, LeftSurround, RightSurround]
         );
-        // a name this doesn't know isn't guessed at
         assert_eq!(channel_roles(Some("22.2"), 6), vec![Other; 6]);
     }
 

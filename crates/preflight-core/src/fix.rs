@@ -1,16 +1,5 @@
-//! the fix button: turns findings we can safely repair into one ffmpeg run
-//! that writes a new file next to the original, then checks that file again.
-//!
-//! rules of the house:
-//! - the original is never touched; output goes to "<name> - fixed.<ext>",
-//!   written under a temporary name and renamed only once it is complete
-//! - the picture is stream-copied unless a chosen fix needs new pixels, and
-//!   each option says up front when it will re-encode
-//! - loudness is set by measuring the planned audio chain first, so the
-//!   gain is exact rather than a guess, and a limiter is only added when the
-//!   gain would push peaks over the limit
-//! - nothing here pretends to fix what it can't: clipping, dropouts, black
-//!   or frozen picture, frame rate and resolution need the edit itself
+//! fixes leave the original untouched and publish the copy only after it is complete
+//! ADR-0004
 
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -45,22 +34,16 @@ pub enum FixId {
     /// limiter only, for a mix that is at the right level but peaks over
     TruePeak,
     SampleRate,
-    /// re-encode compressed audio as 24-bit PCM
     AudioPcm,
     AudioAac,
     /// write the channel layout tag the file was missing (lossless)
     ChannelLayout,
-    /// mono into both sides of a stereo track
     Upmix,
-    /// 5.1 folded down to stereo
     Downmix,
-    /// copy the right channel into a silent left one
     FillLeft,
-    /// copy the left channel into a silent right one
     FillRight,
     /// flip the right channel back when it is the left one upside down
     FlipPolarity,
-    /// turn the quieter side up when the whole mix leans one way
     Balance,
     /// play the stretches where one side only has room tone in the middle
     CentreOneSided,
@@ -70,7 +53,6 @@ pub enum FixId {
     ColorTags,
     VideoRange,
     Deinterlace,
-    /// relabel a progressive picture that says it's interlaced
     MarkProgressive,
     ConstantFrameRate,
     /// 23.976 to 24 (or 29.97 to 30): the 0.1% speed change labs make
@@ -78,9 +60,7 @@ pub enum FixId {
     Prores,
     H264,
     PixelAspect,
-    /// write a phone's sideways picture the right way up
     Upright,
-    /// one black line to make an odd width or height even
     EvenSize,
     /// crop baked-in bars and scale into a cinema's flat or scope frame
     CinemaContainer,
@@ -96,7 +76,6 @@ pub enum FixId {
 }
 
 impl FixId {
-    /// needs new pixels, so the whole picture is re-encoded
     pub fn reencodes_video(self) -> bool {
         matches!(
             self,
@@ -135,7 +114,6 @@ impl FixId {
                 | FixId::CentreOneSided
                 | FixId::Dehum
                 | FixId::RemoveDc
-                // the sound speeds up with the picture to stay in sync
                 | FixId::Conform
         )
     }
@@ -146,14 +124,11 @@ pub struct FixOption {
     pub id: FixId,
     pub title: String,
     pub description: String,
-    /// re-encodes the picture: slower, bigger file
     pub slow: bool,
-    /// which checks this takes care of
     pub checks: Vec<CheckId>,
     /// the findings it takes care of, as indexes into the report's
     /// findings: two findings can share a check when only one is fixable
     pub covers: Vec<usize>,
-    /// ticked by default
     pub recommended: bool,
 }
 
@@ -169,11 +144,8 @@ const MAX_ATTEMPTS: usize = 2;
 /// -3 dB: a sound played from two speakers at this gain each is as loud as
 /// it was from one
 const HALF_POWER: f64 = std::f64::consts::FRAC_1_SQRT_2;
-/// AAC's decoder rebuilds peaks a limiter never saw: a ceiling metered on
-/// the f32 sound comes out this much higher once encoded, so a lossy copy
-/// keeps that much more room and doesn't need a second encode
+/// AAC reconstruction can put peaks about this far above a ceiling measured on the raw samples
 const LOSSY_OVERSHOOT_DB: f64 = 1.0;
-/// mains harmonics notched out, and how narrow each notch is
 const DEHUM_HARMONICS: u32 = 5;
 const DEHUM_Q: f64 = 30.0;
 /// audio both mov and mp4 take as a straight copy
@@ -234,7 +206,6 @@ impl VideoFormat {
     }
 }
 
-/// for H.264 and H.265; the ProRes and DNxHR flavours are their own quality
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quality {
@@ -244,7 +215,6 @@ pub enum Quality {
     Smaller,
 }
 
-/// what rewritten sound becomes. sound no fix touches is copied
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SoundFormat {
@@ -264,7 +234,6 @@ pub enum FileType {
     Mp4,
 }
 
-/// how the fixed copy is written, when someone has a preference
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Output {
@@ -272,7 +241,6 @@ pub struct Output {
     pub quality: Quality,
     pub sound: SoundFormat,
     pub file_type: FileType,
-    /// None puts the copy next to the original
     pub folder: Option<PathBuf>,
     /// encode on the processor even where the graphics card is faster and
     /// looks as good
@@ -299,7 +267,6 @@ fn fmt_db(db: f64) -> String {
     format!("{:.1}", db.abs())
 }
 
-/// the quieter front channel and the dB that brings it level with the other
 fn balance_gain(a: &AudioAnalysis) -> Option<(usize, f64)> {
     let st = a.channels.stereo.as_ref()?;
     let b = st.balance_db;
@@ -333,9 +300,7 @@ fn db_to_power(db: f64) -> f64 {
     10f64.powf(db / 10.0)
 }
 
-/// evening out the sides without the loudness fix holds the film at its
-/// measured loudness when it already meets the target, so the fix doesn't
-/// trade one problem for another
+/// keep a balanced copy at the measured loudness if the mix already met the target
 fn keeps_loudness(report: &Report, preset: &Preset) -> bool {
     preset.audio.target_lufs.is_some()
         && active(report, CheckId::Loudness).is_none()
@@ -345,7 +310,6 @@ fn keeps_loudness(report: &Report, preset: &Preset) -> bool {
             .is_some_and(|a| a.loudness.integrated_lufs.is_some())
 }
 
-/// whether a fix for `f.check` takes care of this particular finding
 fn covers(id: FixId, f: &Finding) -> bool {
     match id {
         // the whole-channel failure, not a channel dropping out for a while
@@ -356,12 +320,10 @@ fn covers(id: FixId, f: &Finding) -> bool {
     }
 }
 
-/// every repair that applies to this report, in the order they'd be listed
 pub fn options(report: &Report, preset: &Preset) -> Vec<FixOption> {
     options_for(report, preset, &Output::default())
 }
 
-/// options, with titles and sizes for the way the copy will be written
 pub fn options_for(report: &Report, preset: &Preset, output: &Output) -> Vec<FixOption> {
     let mut out = Vec::new();
     let mut push = |id: FixId, title: String, description: String, checks: Vec<CheckId>| {
@@ -901,7 +863,6 @@ fn delivery_format(preset: &Preset, output: &Output) -> VideoFormat {
     }
 }
 
-/// the ProRes the Prores fix writes: the chosen flavour, or HQ
 fn prores_flavour(output: &Output) -> VideoFormat {
     if output.video.is_prores() {
         output.video
@@ -917,18 +878,14 @@ const AAC_BPS: u64 = 320_000;
 /// past stereo, enough per channel to stay well clear of the audio-bitrate
 /// rule's floor (64 kb/s a channel): 576 kb/s for 5.1
 const AAC_BPS_PER_CHANNEL: u64 = 96_000;
-/// ffmpeg's constant-quantiser search for aac. on 15 minutes of Sintel at
-/// these rates it encoded stereo 3.4 times and 5.1 5.5 times faster than
-/// the default two-loop search, within about a decibel of its signal to
-/// distortion, and the encode is what a sound-only fix waits on
+/// on 15 minutes of Sintel, fast AAC encoded stereo 3.4× and 5.1 5.5× faster
+/// than the default search, with signal-to-distortion within about 1 dB
 const AAC_CODER: &str = "fast";
 
-/// aac's data rate for a stream of `channels`
 fn aac_rate(channels: u16) -> u64 {
     (u64::from(channels) * AAC_BPS_PER_CHANNEL).max(AAC_BPS)
 }
 
-/// the encoder settings for aac on output stream `n`
 fn aac_args(cmd: &mut Command, n: usize, channels: u16) {
     cmd.arg(format!("-c:a:{n}")).arg("aac");
     cmd.arg(format!("-b:a:{n}"))
@@ -936,11 +893,7 @@ fn aac_args(cmd: &mut Command, n: usize, channels: u16) {
     cmd.arg(format!("-aac_coder:a:{n}")).arg(AAC_CODER);
 }
 
-/// about how big the fixed copy will be, in bytes, for the fixes `ids`:
-/// the picture re-encoded or copied, the sound rewritten or copied, the
-/// other sound tracks copied. a quick guess from typical data rates, for
-/// before estimate() has sampled the real thing. None when the file says
-/// too little to guess
+/// a fast estimate that sizes the re-encoded streams and allows for muxer overhead
 pub fn estimated_size(
     report: &Report,
     preset: &Preset,
@@ -982,7 +935,6 @@ pub fn estimated_size(
     (total.is_finite() && total > 0.0).then_some(total as u64)
 }
 
-/// how long the copy plays: what a leader cut keeps, sped up by a conform
 fn copy_seconds(report: &Report, preset: &Preset, ids: &[FixId]) -> f64 {
     let (from, to) = kept_range(report, ids);
     let ratio = conform_ratio(ids, report, preset).unwrap_or(1.0);
@@ -994,7 +946,6 @@ fn copy_seconds(report: &Report, preset: &Preset, ids: &[FixId]) -> f64 {
     }
 }
 
-/// a sound stream copied as it is, over `seconds`
 fn audio_bytes(a: &AudioFacts, seconds: f64) -> f64 {
     match a.bit_rate {
         Some(b) => b as f64,
@@ -1009,8 +960,6 @@ fn audio_bytes(a: &AudioFacts, seconds: f64) -> f64 {
         / 8.0
 }
 
-/// every sound track in the copy: the checked one as the fixes rewrite it,
-/// the others copied
 fn sound_bytes(
     report: &Report,
     preset: &Preset,
@@ -1056,21 +1005,15 @@ fn sound_bytes(
     sound
 }
 
-/// what re-encoding the picture for the fixes `ids` comes to, sampled
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FixEstimate {
-    /// the whole copy, sound included
     pub bytes: u64,
-    /// making it: the encode, then checking the copy again
     pub seconds: f64,
-    /// what the picture is written as
     pub format: VideoFormat,
     pub picture: estimate::Estimate,
 }
 
-/// the size, time and picture quality of the copy the fixes `ids` make,
-/// from a few seconds encoded the way the fix will (estimate.rs). None when
-/// the picture is copied, which costs no time and loses nothing
+/// use the same picture filters and encoder as the fix. None for a stream copy
 pub fn estimate(
     tools: &Tools,
     report: &Report,
@@ -1098,7 +1041,6 @@ pub fn estimate(
     }))
 }
 
-/// a listed whole rate within the 1000/1001 family of the file's rate
 fn conform_target(v: &VideoFacts, preset: &Preset) -> Option<u32> {
     let actual = v.frame_rate.as_f64();
     preset
@@ -1114,7 +1056,6 @@ fn conform_target(v: &VideoFacts, preset: &Preset) -> Option<u32> {
         .map(|r| r as u32)
 }
 
-/// "a fraction of a second", "1.5 s" or "52 s"
 fn fmt_short(seconds: f64) -> String {
     if seconds < 0.1 {
         "a fraction of a second".into()
@@ -1161,7 +1102,6 @@ fn fmt_rate(rate: (u32, u32)) -> String {
     format!("{} fps", s.trim_end_matches('0').trim_end_matches('.'))
 }
 
-/// the broadcast rate closest to what the file averages
 fn standard_rate(avg: f64) -> (u32, u32) {
     const RATES: [(u32, u32); 8] = [
         (24000, 1001),
@@ -1214,8 +1154,6 @@ pub fn output_path(src: &Path, report: &Report, preset: &Preset) -> PathBuf {
     output_path_for(src, report, preset, &Output::default())
 }
 
-/// the copy's name and place: the chosen folder or next to the original,
-/// with the extension the chosen formats need
 pub fn output_path_for(src: &Path, report: &Report, preset: &Preset, output: &Output) -> PathBuf {
     let stem = src
         .file_stem()
@@ -1243,7 +1181,6 @@ pub fn output_path_for(src: &Path, report: &Report, preset: &Preset, output: &Ou
     }
 }
 
-/// where the copy the fixes `ids` make goes
 pub fn copy_path(report: &Report, preset: &Preset, ids: &[FixId], output: &Output) -> PathBuf {
     if ids.contains(&FixId::Convert) {
         convert_path(&report.file.path, output)
@@ -1252,10 +1189,7 @@ pub fn copy_path(report: &Report, preset: &Preset, ids: &[FixId], output: &Outpu
     }
 }
 
-/// where "Make a copy as" writes: "<name> - H.265.mp4" in the chosen folder
-/// or next to the original, at a name not taken yet. mp4 for H.264 and
-/// H.265 unless .mov was chosen, mov for ProRes and DNxHR, which mp4 can't
-/// carry
+/// conversion names include the codec, so a converted copy is recognisable beside the original
 pub fn convert_path(src: &Path, output: &Output) -> PathBuf {
     let stem = src
         .file_stem()
@@ -1282,7 +1216,6 @@ pub fn convert_path(src: &Path, output: &Output) -> PathBuf {
     )))
 }
 
-/// "Night - fixed 3" → "Night"
 fn base_stem(stem: &str) -> &str {
     let Some(i) = stem.rfind(" - fixed") else {
         return stem;
@@ -1298,7 +1231,6 @@ fn base_stem(stem: &str) -> &str {
     }
 }
 
-/// `path`, or the next " 2", " 3" variant of it that doesn't exist yet
 fn free_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
@@ -1320,10 +1252,7 @@ fn free_path(path: &Path) -> PathBuf {
 /// mp4 only for a screener-style delivery that started as mp4; everything
 /// else is mov, which takes PCM and ProRes as well as H.264
 fn output_ext(src: &Path, report: &Report, preset: &Preset, output: &Output) -> &'static str {
-    // mp4 can't carry ProRes, DNxHR or uncompressed sound in a way players
-    // agree on, so those always go in a mov whatever was asked for
-    // a chosen delivery codec fits whatever the original was, as long as a
-    // fix re-encodes; apply_with falls back to mov when none does
+    // ADR-0004
     let picture_fits = output.video.fits_mp4()
         || (output.video == VideoFormat::Auto
             && report
@@ -1351,12 +1280,10 @@ fn output_ext(src: &Path, report: &Report, preset: &Preset, output: &Output) -> 
     }
 }
 
-/// one planned audio chain: shape (layout, resample) then level
 #[derive(Debug, Clone, Default)]
 struct AudioPlan {
     shape: Vec<String>,
     gain_db: f64,
-    /// linear sample-peak ceiling
     limit: Option<f64>,
     codec: Option<&'static str>,
     out_channels: u16,
@@ -1371,7 +1298,6 @@ impl AudioPlan {
         (!f.is_empty()).then(|| f.join(","))
     }
 
-    /// gain and limiter only, for sound that's already been shaped
     fn level_filters(&self) -> Option<String> {
         let f = self.level();
         (!f.is_empty()).then(|| f.join(","))
@@ -1474,7 +1400,6 @@ fn shape_audio(
             plan.out_rate
         ));
     }
-    // the front pair only: a 5.1 film keeps its centre, LFE and surrounds
     let front = audio
         .and_then(|a| a.channels.stereo.as_ref())
         .map(|st| (st.left, st.right))
@@ -1549,7 +1474,6 @@ fn pan_layout(stream: &AudioFacts) -> Option<&str> {
     }
 }
 
-/// seconds the centring takes to fade in and out at each end of a stretch
 const CENTRE_RAMP: f64 = 0.2;
 /// gain samples for the centring fade: 256 is about 5 ms at 48 kHz, fine
 /// enough that the steps can't be heard
@@ -1558,11 +1482,7 @@ const CENTRE_STEP_SAMPLES: u32 = 256;
 /// its per-frame cost sixteen times over
 const REGROUP_SAMPLES: u32 = 4096;
 
-/// within the stretches, left and right both become (L + R) at −3 dB, the
-/// pan law that keeps a centred sound as loud as it was on one side. no
-/// widening or delay: the same sound on both speakers. built as the
-/// original plus a gain-ramped difference, since per-sample expressions
-/// (aeval) run at a fraction of real time on a feature
+/// ADR-0002
 fn centre_stretches(
     stretches: &[TimeRange],
     (left, right): (usize, usize),
@@ -1622,18 +1542,14 @@ fn audio_codec(ids: &[FixId], stream: &AudioFacts, mp4: bool, output: &Output) -
         "pcm_s32le" | "pcm_s32be" => "pcm_s32le",
         "pcm_f32le" | "pcm_f32be" => "pcm_f32le",
         c if c.starts_with("pcm_") => "pcm_s24le",
-        // compressed audio we have to re-encode: back to the same family
         "aac" => "aac",
         _ => "pcm_s24le",
     }
 }
 
-/// what the checked sound becomes when fixes rewrite it
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SoundWrite {
-    /// ffmpeg's encoder name: "aac", "pcm_s24le" and so on
     pub codec: &'static str,
-    /// the data rate, for compressed sound
     pub bit_rate: Option<u64>,
 }
 
@@ -1669,9 +1585,7 @@ pub fn sound_written(
     })
 }
 
-/// what a sound stream no fix touches becomes in the copy: None when it's
-/// copied as it is, otherwise the lossless or near-lossless codec the file
-/// type can carry. the same choice encode() makes
+/// extra sound streams are copied where the container supports them, with a fallback for incompatible codecs
 fn carried_codec(a: &AudioFacts, mp4: bool) -> Option<&'static str> {
     let pcm = a.codec.starts_with("pcm_");
     if COPYABLE_AUDIO.contains(&a.codec.as_str()) || (!mp4 && pcm) {
@@ -1683,7 +1597,6 @@ fn carried_codec(a: &AudioFacts, mp4: bool) -> Option<&'static str> {
     }
 }
 
-/// writes the fixed copy to `out`, checks it, and returns the new report
 pub fn apply(
     tools: &Tools,
     report: &Report,
@@ -1726,7 +1639,6 @@ fn container(report: &Report, ids: &[FixId], out: &Path) -> (Option<PathBuf>, bo
     (fallback, mp4)
 }
 
-/// apply, writing re-encoded picture and sound the way `output` asks
 #[allow(clippy::too_many_arguments)]
 pub fn apply_with(
     tools: &Tools,
@@ -1785,7 +1697,6 @@ pub fn apply_with(
             report.audio.as_ref(),
         )
     });
-    // before anything is written there
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty())
         && !dir.is_dir()
     {
@@ -1867,7 +1778,6 @@ pub fn apply_with(
             preset,
             audio_stream: report.audio.as_ref().map_or(0, |a| a.audio_index),
             picture: report.picture.is_some() && !known_picture,
-            // the graphics card again only if it won the trial for the original
             gpu: report.decoded_on.is_some(),
         };
         let mut m = pipeline::measure(tools, &partial.0, &opts, &recheck, &|_| {}, cancel)?;
@@ -1935,7 +1845,6 @@ pub fn apply_with(
     }
 }
 
-/// the stretch of the original the copy keeps, in its seconds
 fn kept_range(report: &Report, ids: &[FixId]) -> (f64, f64) {
     let content = content_length(report);
     match ids
@@ -1976,10 +1885,7 @@ fn picture_job<'a>(
     })
 }
 
-/// the graphics card to encode on, when estimate.rs found one as good and
-/// clearly faster: from the fix sheet's estimate if it made one, otherwise
-/// tried here when the encode is long enough for a trial to pay. a trial
-/// that goes wrong leaves the encode on the processor
+/// ADR-0001
 #[allow(clippy::too_many_arguments)]
 fn pick_card(
     tools: &Tools,
@@ -2027,7 +1933,6 @@ enum Step {
 /// each step still to come from what's been timed so far
 struct Clock<'a> {
     meter: Meter<'a>,
-    /// the original's check, standing in for checking the fixed copy
     recheck: Option<f64>,
     /// a stream copy writes about as fast as a measuring pass reads, since
     /// both get through all the sound and pass the picture by
@@ -2039,9 +1944,7 @@ struct Current {
     step: Step,
     rate: Rate,
     began: f64,
-    /// measuring passes expected after this one
     rounds_after: usize,
-    /// how long the last measuring pass took
     round: Option<f64>,
 }
 
@@ -2087,7 +1990,6 @@ impl<'a> Clock<'a> {
         self.meter.send(Stage::Measure, 0.1 * f, eta);
     }
 
-    /// trying the graphics card, which reports no progress of its own
     fn trying(&self) {
         self.meter.send(Stage::Trial, 0.0, None);
     }
@@ -2111,21 +2013,14 @@ impl<'a> Clock<'a> {
     }
 }
 
-/// a re-check that only reads the sound takes roughly this share of a full
-/// check (measured 5% on a 1080p film, 11% on 5.1 under a small picture);
-/// it's only the first guess, the re-check's own pace takes over
+/// with no picture decode, measured re-check time was 5% on one 1080p film and 11% on another
 const SOUND_RECHECK_SHARE: f64 = 0.1;
 
-/// measuring rounds for the full chain once a limiter is involved
 const MEASURE_ROUNDS: usize = 4;
 /// close enough to the target that another round isn't worth it
 const LOUDNESS_SETTLED_LU: f64 = 0.2;
 
-/// picks gain and limiter by measuring. the first pass meters the shaped
-/// sound as is; if peaks need limiting, the whole chain is metered again,
-/// because limiting loud transients lowers the loudness and the gain has to
-/// make up for it. every round is an audio-only decode, much cheaper than
-/// writing the file
+/// ADR-0002
 #[allow(clippy::too_many_arguments)]
 fn set_level(
     tools: &Tools,
@@ -2139,7 +2034,6 @@ fn set_level(
     cancel: &AtomicBool,
 ) -> Result<()> {
     let src = report.file.path.as_path();
-    // a lossy copy aims lower, so the peaks AAC rebuilds still land under
     let margin = if plan.codec == Some("aac") {
         LOSSY_OVERSHOOT_DB
     } else {
@@ -2159,16 +2053,13 @@ fn set_level(
     };
     let measuring = |f: f64| clock.measuring(f);
 
-    // the film is read at most once for measuring: the first pass that
-    // has to decode it keeps the shaped sound in a raw file beside the
-    // output, and every later pass reads that instead
+    // keep the shaped sound from the first decode so later passes meter raw audio without decoding again
     let film = Sound::Film(src, stream.audio_index);
     let mut shaped: Option<TempFile> = None;
     // `meter` false when the numbers are known already and only the kept
     // sound is wanted
     let keep = |shaped: &mut Option<TempFile>, plan: &AudioPlan, meter: bool| -> Result<Measured> {
         let t = TempFile::at(shaped_path(out));
-        // the shape filters only: gain and limiter change from pass to pass
         let bare = AudioPlan {
             gain_db: 0.0,
             limit: None,
@@ -2244,12 +2135,9 @@ fn set_level(
     Ok(())
 }
 
-/// how a finding carried over from the original starts
 const CARRIED: &str = "In the original export: ";
 
-/// the findings a fixed copy carries over from its original. judging the
-/// copy's own measurements again can't bring them back, so a front end that
-/// re-judges a remembered copy keeps these and hands them to restore_carried
+/// keep these alongside measurements so judging a fixed copy again does not lose them
 pub fn carried_findings(report: &Report) -> Vec<Finding> {
     report
         .findings
@@ -2259,7 +2147,6 @@ pub fn carried_findings(report: &Report) -> Vec<Finding> {
         .collect()
 }
 
-/// puts carried findings back into a report judged afresh
 pub fn restore_carried(report: &mut Report, carried: &[Finding]) {
     let mut added = false;
     for f in carried {
@@ -2278,9 +2165,7 @@ pub fn restore_carried(report: &mut Report, carried: &[Finding]) {
     }
 }
 
-/// re-encoding a starved export into ProRes or PCM makes the bitrate look
-/// healthy, but the blocks and swirl are baked in. the fixed report keeps
-/// the original's bitrate findings so it doesn't claim a clean bill
+/// bigger codecs can hide the original bitrate reading. they cannot repair blocks or swirl
 fn carry_over_lost_quality(before: &Report, after: &mut Report, ids: &[FixId]) {
     let video_redone = ids.iter().any(|i| i.reencodes_video());
     let audio_redone = ids.iter().any(|i| i.touches_audio());
@@ -2338,9 +2223,7 @@ fn content_length(report: &Report) -> f64 {
     }
 }
 
-/// the part of the film to keep when a leader is cut off, start and end in
-/// the original's seconds (start 0 when only the tail goes), and whether a
-/// second of black is kept at each end
+/// leader trims use the original clock, before the conform changes the playback rate
 struct LeaderCut {
     start: f64,
     end: Option<f64>,
@@ -2366,7 +2249,6 @@ fn leader_cut(report: &Report) -> Option<LeaderCut> {
     })
 }
 
-/// how much faster a conform plays the film, when one was chosen
 fn conform_ratio(ids: &[FixId], report: &Report, preset: &Preset) -> Option<f64> {
     let v = report.file.video.as_ref()?;
     let to = conform_target(v, preset).filter(|_| ids.contains(&FixId::Conform))?;
@@ -2442,10 +2324,8 @@ fn partial_path(out: &Path) -> PathBuf {
     out.with_file_name(format!(".{name}.{}.partial.{ext}", run_tag()))
 }
 
-/// moves the finished copy to `out`, or the next free " 2", " 3" name,
-/// never replacing a file: a hard link fails when the name is taken, where
-/// a rename would quietly overwrite. drives that can't link (FAT, exFAT)
-/// get a check and a rename instead
+/// publish with a hard link so a taken name cannot be overwritten.
+/// filesystems without links use a check and rename, which can race with another writer
 fn move_into_place(partial: &Path, out: &Path) -> std::io::Result<PathBuf> {
     let mut target = free_path(out);
     for _ in 0..1000 {
@@ -2475,9 +2355,7 @@ struct Measured {
     true_peak: f64,
 }
 
-/// where a measuring pass gets its sound
 enum Sound<'a> {
-    /// the film itself, through the shape filters: a read of the whole file
     Film(&'a Path, usize),
     /// the shaped sound a pass already kept, raw f32 at the plan's rate and
     /// channels: only gain and limiter are left to apply
@@ -2494,10 +2372,7 @@ fn shaped_path(out: &Path) -> PathBuf {
     out.with_file_name(format!(".{stem}.{}.sound.partial.f32", run_tag()))
 }
 
-/// decodes the sound through the planned filters and meters it, so the
-/// gain we pick is measured on what will actually be written. with `keep`,
-/// the decoded samples are also written there. without `meter`, nothing is
-/// metered (the numbers are known already) and the result says nothing
+/// meter after shaping so the gain and limiter work on the mix the copy will actually carry
 #[allow(clippy::too_many_arguments)]
 fn measure(
     tools: &Tools,
@@ -2654,7 +2529,6 @@ fn explain_io(e: std::io::Error) -> Error {
 }
 
 const TOO_LARGE: &str = "the drive the copy goes to can't hold files this big (it's probably formatted FAT32, which stops at 4 GB). Choose a fixed-copies folder on another drive in Settings";
-/// "File too large" on linux and macOS alike
 const EFBIG: i32 = 27;
 
 /// the format a re-encode writes: what a codec fix asked for, else the
@@ -2695,11 +2569,7 @@ fn deep(v: &VideoFacts) -> bool {
         .any(|d| pix.starts_with(d))
 }
 
-/// the processor's encoder settings. H.265 from a deeper master stays
-/// 10-bit (Main 10, which HEVC players all decode): at 8 bits a 10-bit
-/// render's smooth gradients banded, CAMBI 9.4 against 4.5, where VMAF
-/// scored both alike, and the copy came out 6% bigger. H.264 stays 8-bit,
-/// as most players can't decode its 10-bit profile
+/// ADR-0004
 fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> Vec<String> {
     let crf = |best, high, smaller| match output.quality {
         Quality::Best => best,
@@ -2719,10 +2589,7 @@ fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> Vec<String>
         ]
     };
     let args: Vec<&str> = match format {
-        // for HQ, prores_aw is under half the time of prores_ks and a touch
-        // closer to the source (SSIM 0.9986 against 0.9982 on Sintel). at
-        // 422 and LT it undershoots the data rate well below prores_ks, so
-        // those stay with prores_ks
+        // ADR-0004
         VideoFormat::ProresHq | VideoFormat::Auto => prores("prores_aw", "3"),
         VideoFormat::Prores => prores("prores_ks", "2"),
         VideoFormat::ProresLt => prores("prores_ks", "1"),
@@ -2767,12 +2634,9 @@ fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> Vec<String>
 
 #[derive(Debug, Clone)]
 pub(crate) struct VideoPlan {
-    /// the processor's encoder settings. None means stream copy
     pub(crate) encode: Option<Vec<String>>,
-    /// what a re-encode writes
     pub(crate) format: VideoFormat,
     pub(crate) quality: Quality,
-    /// the original has more than 8 bits a channel
     pub(crate) deep: bool,
     /// the graphics card that encodes instead, once estimate.rs has found
     /// one that's faster and looks as good
@@ -2784,7 +2648,6 @@ pub(crate) struct VideoPlan {
 }
 
 impl VideoPlan {
-    /// a plain re-encode with no filters, for tests elsewhere in the crate
     #[cfg(test)]
     pub(crate) fn plain(format: VideoFormat, quality: Quality) -> Self {
         let output = Output {
@@ -2804,12 +2667,10 @@ impl VideoPlan {
         }
     }
 
-    /// written as 10-bit H.265
     fn ten_bit(&self) -> bool {
         self.deep && self.format == VideoFormat::Hevc
     }
 
-    /// the same plan, encoded on `hw`
     pub(crate) fn on(&self, hw: Hardware) -> Self {
         Self {
             hardware: Some(hw),
@@ -2817,7 +2678,6 @@ impl VideoPlan {
         }
     }
 
-    /// options before the inputs: the card the frames are uploaded to
     pub(crate) fn device_args(&self) -> Vec<String> {
         match (&self.hardware, &self.encode) {
             (Some(h), Some(_)) => h.device_args(),
@@ -2825,7 +2685,6 @@ impl VideoPlan {
         }
     }
 
-    /// encoder, filters and frame rate for a re-encode, None for a copy
     pub(crate) fn encode_args(&self) -> Option<Vec<String>> {
         let software = self.encode.as_ref()?;
         let mut args = match &self.hardware {
@@ -2854,7 +2713,6 @@ impl VideoPlan {
         Some(args)
     }
 
-    /// the container's colour tags, when the plan writes them
     pub(crate) fn colour_args(&self) -> Vec<String> {
         if !self.tag_bt709 {
             return Vec::new();
@@ -2872,9 +2730,7 @@ impl VideoPlan {
     }
 }
 
-/// crop the bars, then cover the cinema frame and trim the overhang, or fit
-/// inside it and pad. the crop is in fractions so it holds after square
-/// pixels or turning upright
+/// crop fractions survive rotation and pixel-shape changes before fitting the cinema frame
 fn cinema_filters(fit: &rules::CinemaFit) -> Vec<String> {
     let b = fit.bars;
     let (w, h) = fit.size;
@@ -2937,7 +2793,6 @@ fn video_plan(
     if ids.contains(&FixId::Conform)
         && let Some(to) = conform_target(v, preset)
     {
-        // every frame kept, each shown for 1/to of a second
         filters.push(format!(
             "setpts=PTS*{}/{}",
             u64::from(v.frame_rate.num),
@@ -3005,7 +2860,6 @@ fn encode(
     cmd.args(["-map_metadata", "0"]);
 
     if let Some(v) = video {
-        // a picture an earlier pass already re-encoded is copied from there
         if picture_from.is_some() {
             cmd.args(["-map", "1:V:0", "-c:v", "copy"]);
         } else {
@@ -3036,10 +2890,7 @@ fn encode(
         cmd.args(v.colour_args());
     }
 
-    // every audio stream comes along; only the checked one is processed.
-    // what mov and mp4 can't carry as is gets a lossless re-encode, and a
-    // conform speeds every one of them up with the picture, or the other
-    // tracks would drift out of sync by seconds
+    // ADR-0004
     let lossless = |cmd: &mut Command, a: &AudioFacts| {
         let n = a.audio_index;
         if mp4 {
@@ -3062,7 +2913,6 @@ fn encode(
                 lossless(&mut cmd, a);
                 continue;
             }
-            // pcm goes into mov as is; in mp4 most players won't play it
             if carried_codec(a, mp4).is_some() {
                 lossless(&mut cmd, a);
             }
@@ -3242,7 +3092,6 @@ mod tests {
             ..Output::default()
         };
         let deint = [FixId::Deinterlace];
-        // nothing chosen: what the destination prefers
         assert_eq!(
             picture_format(&deint, &master, false, &auto),
             VideoFormat::ProresHq
@@ -3251,12 +3100,10 @@ mod tests {
             picture_format(&deint, &screener, false, &auto),
             VideoFormat::H264
         );
-        // a chosen format wins over the destination's preference
         assert_eq!(
             picture_format(&deint, &master, false, &hevc),
             VideoFormat::Hevc
         );
-        // the ProRes fix keeps a chosen ProRes flavour and ignores others
         assert_eq!(
             picture_format(&[FixId::Prores], &master, false, &lt),
             VideoFormat::ProresLt
@@ -3265,7 +3112,6 @@ mod tests {
             picture_format(&[FixId::Prores], &master, false, &hevc),
             VideoFormat::ProresHq
         );
-        // the delivery-codec fix goes to H.265 only where it's accepted
         assert_eq!(
             picture_format(&[FixId::H264], &screener, false, &hevc),
             VideoFormat::Hevc
@@ -3274,7 +3120,6 @@ mod tests {
             picture_format(&[FixId::H264], &master, false, &hevc),
             VideoFormat::H264
         );
-        // mp4 can't hold ProRes
         assert_eq!(
             picture_format(&deint, &master, true, &lt),
             VideoFormat::H264
@@ -3312,7 +3157,6 @@ mod tests {
         assert!(deep(&v("hevc", "yuv420p10le")));
         assert!(deep(&v("h264", "p010le")));
         assert!(deep(&v("dnxhd", "yuv422p10le")));
-        // 8-bit names with a 10 or 12 in them
         assert!(!deep(&v("h264", "yuv410p")));
         assert!(!deep(&v("rawvideo", "nv12")));
         assert!(!deep(&v("h264", "yuv420p")));
@@ -3335,7 +3179,6 @@ mod tests {
         assert_eq!(o.video, VideoFormat::ProresLt);
         assert_eq!(o.file_type, FileType::Mp4);
         assert_eq!(o.folder, None);
-        // fields left out keep their defaults
         let o: Output = serde_json::from_str("{}").unwrap();
         assert_eq!(o, Output::default());
     }
@@ -3373,12 +3216,10 @@ mod tests {
             as_(VideoFormat::H264, FileType::Mov),
             dir.join("Night - H.264.mov")
         );
-        // mp4 can't carry ProRes, whatever was asked
         assert_eq!(
             as_(VideoFormat::ProresLt, FileType::Mp4),
             dir.join("Night - ProRes LT.mov")
         );
-        // a name that's taken moves along rather than being replaced
         std::fs::write(dir.join("Night - H.265.mp4"), b"x").expect("a file in the way");
         assert_eq!(
             as_(VideoFormat::Hevc, FileType::Auto),
@@ -3432,7 +3273,6 @@ mod tests {
         let name = name.unwrap_or_default();
         assert!(name.starts_with(".Night - fixed.mov."), "{name}");
         assert!(name.ends_with(".partial.mov"), "{name}");
-        // and a second run of the same fix gets a file of its own
         assert_ne!(p, partial_path(Path::new("/films/Night - fixed.mov")));
     }
 
@@ -3476,7 +3316,6 @@ mod tests {
         assert!(!pads(&[FixId::Deinterlace], &picture(1920, 1080, true)));
         // square pixels can leave an odd side of their own
         assert!(pads(&[FixId::PixelAspect], &picture(720, 576, true)));
-        // a stream copy can't be padded and needn't be
         assert!(!pads(&[FixId::FastStart], &odd));
     }
 
@@ -3563,14 +3402,12 @@ mod tests {
         let gb = |ids: &[FixId]| {
             estimated_size(&report, &master, ids, &out).map_or(0.0, |b| b as f64 / 1e9)
         };
-        // the picture copied: its own bitrate plus 24-bit stereo
         let copied = gb(&[FixId::Loudness]);
         assert!((copied - 13.67).abs() < 0.05, "{copied}");
         // re-encoded as ProRes 422 HQ, about 3.5 bits a pixel: 181 Mb/s at
         // 1080p25, close to this original
         let redone = gb(&[FixId::Deinterlace]);
         assert!((redone - 13.78).abs() < 0.05, "{redone}");
-        // H.264 at high quality is a fraction of that
         let small = Output {
             video: VideoFormat::H264,
             ..Output::default()
@@ -3618,11 +3455,9 @@ mod tests {
     fn aac_gets_enough_bits_for_every_channel() {
         assert_eq!(aac_rate(1), 320_000);
         assert_eq!(aac_rate(2), 320_000);
-        // 5.1 clears the audio-bitrate rule's 64 kb/s a channel
         assert!(aac_rate(6) >= 6 * 64_000);
     }
 
-    /// the picture's packets in a file, hashed
     fn picture_hash(tools: &Tools, path: &Path) -> String {
         let out = tools::command(&tools.ffmpeg)
             .args(["-nostdin", "-loglevel", "error", "-i"])

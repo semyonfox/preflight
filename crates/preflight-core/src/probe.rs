@@ -1,5 +1,3 @@
-//! ffprobe → FileFacts. the only module that knows ffprobe's JSON shape
-
 use std::path::Path;
 
 use serde::Deserialize;
@@ -8,31 +6,7 @@ use crate::tools::{self, Tools, run_checked};
 use crate::types::{AudioFacts, FileFacts, FrameRate, SubtitleFacts, VideoFacts};
 use crate::{Error, Result};
 
-/// runs `ffprobe -v error -print_format json -show_format -show_streams`
-/// and converts the output into typed facts.
-///
-/// contract:
-/// - deserialize into private serde structs where every field we read is
-///   Option (ffprobe omits fields freely and reports numbers as strings);
-///   then convert to FileFacts, failing with Error::Probe when a video stream
-///   has no width/height or an audio stream has no sample_rate/channels
-/// - video: first stream with codec_type "video" whose
-///   disposition.attached_pic != 1; codec_type "data" (timecode tracks) is
-///   ignored
-/// - frame_rate from avg_frame_rate, falling back to r_frame_rate; "0/0" or
-///   unparsable counts as missing and is an Error::Probe
-/// - duration from format.duration, else the longest stream duration
-/// - size_bytes from format.size
-/// - audio_index is the position among audio streams only
-/// - bits_per_sample: bits_per_raw_sample (string) if present and non-zero,
-///   else bits_per_sample if non-zero
-/// - channel_layout copied verbatim when present
-/// - subtitle streams are listed with their language tag, and the picture's
-///   closed_captions flag (608/708 captions inside H.264) is kept
-/// - unit tests feed captured ffprobe JSON (a ProRes MOV with pcm_s24le,
-///   an MP4 with aac and an attached cover art stream, a file with a tmcd
-///   data stream) through the private conversion step; the ffprobe run
-///   itself is covered by the integration tests
+/// ADR-0001
 pub fn probe(tools: &Tools, path: &Path) -> Result<FileFacts> {
     let out = run_checked(
         "ffprobe",
@@ -57,9 +31,7 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<FileFacts> {
     Ok(facts)
 }
 
-/// walks the top-level boxes of a mov/mp4: Some(true) when `moov` (the
-/// index) comes before `mdat` (the media), Some(false) when after, None
-/// when the file doesn't look like one or ends before either shows up
+/// locate the first top-level moov or mdat box. None if it cannot be determined
 fn index_first(mut r: impl std::io::Read + std::io::Seek) -> Option<bool> {
     use std::io::SeekFrom;
     let mut at: u64 = 0;
@@ -70,7 +42,6 @@ fn index_first(mut r: impl std::io::Read + std::io::Seek) -> Option<bool> {
         let size32 = u32::from_be_bytes([head[0], head[1], head[2], head[3]]);
         let kind = &head[4..8];
         let size = match size32 {
-            // the rest of the file
             0 => return box_order(kind),
             1 => {
                 let mut big = [0u8; 8];
@@ -292,9 +263,7 @@ fn video_facts(s: &Stream) -> Result<VideoFacts> {
     })
 }
 
-/// the display matrix's rotation as a clockwise turn of 0, 90, 180 or 270,
-/// None for no turn. ffprobe reports the matrix angle, which is
-/// counter-clockwise, so -90 means the player turns it 90° clockwise
+/// ffprobe gives a counterclockwise matrix angle. report the player’s clockwise quarter turn
 fn rotation(s: &Stream) -> Option<i32> {
     let matrix = s.side_data_list.iter().flatten().find_map(|d| d.rotation);
     let tag = s
@@ -335,12 +304,10 @@ fn audio_facts(audio_index: usize, s: &Stream) -> Result<AudioFacts> {
     })
 }
 
-/// "unknown" and friends mean nobody set the tag, which is the same as no tag
 fn tag(s: &Option<String>) -> Option<String> {
     s.clone().filter(|t| !crate::types::is_untagged(Some(t)))
 }
 
-/// ffprobe writes "N/A" for unknown values, which falls out as None here
 fn parse_num<T: std::str::FromStr>(s: Option<&str>) -> Option<T> {
     s?.trim().parse().ok()
 }
@@ -646,7 +613,6 @@ mod tests {
         assert_eq!(v.profile.as_deref(), Some("4444"));
         assert_eq!(f.audio.len(), 1);
         assert_eq!(f.audio[0].codec, "pcm_s16le");
-        // no raw bits on this one, so bits_per_sample is used
         assert_eq!(f.audio[0].bits_per_sample, Some(16));
     }
 
@@ -675,7 +641,6 @@ mod tests {
         assert_eq!(idx, vec![(2, 0), (4, 1)]);
         assert_eq!(f.audio[0].layout.as_deref(), Some("5.1(side)"));
         assert_eq!(f.audio[1].layout, None);
-        // the subtitle track is kept apart, with its language
         assert_eq!(f.subtitles.len(), 1);
         assert_eq!(f.subtitles[0].codec, "mov_text");
         assert_eq!(f.subtitles[0].language.as_deref(), Some("eng"));

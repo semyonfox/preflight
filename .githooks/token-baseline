@@ -1,5 +1,3 @@
-# files already over 5,000 tokens when the size check came in. remove a line
-# once its file is split. never add one, .githooks/pre-commit and ci enforce both
 app/src-tauri/src/main.rs
 app/ui/app.js
 app/ui/dev.js

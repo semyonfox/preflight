@@ -1,7 +1,3 @@
-//! per-channel level, silent channels, stereo correlation and balance,
-//! stretches where one side is much quieter, and 5.1 sanity: the "something
-//! is wrong with the mics or the layout" checks
-
 use serde::Serialize;
 
 use crate::layout::{self, ChannelRole};
@@ -33,15 +29,12 @@ pub struct SilentRange {
 /// other but not silent
 #[derive(Debug, Clone, Serialize)]
 pub struct OneSidedRange {
-    /// the quieter channel
     pub channel: usize,
     pub range: TimeRange,
     /// power mean over the stretch, dBFS
     pub loud_dbfs: f64,
     pub quiet_dbfs: f64,
-    /// how far the quiet side's window levels move over the stretch: the
-    /// 90th minus the 10th percentile, dB. steady room tone barely moves,
-    /// speech and music swing by 15 dB or more
+    /// 90th minus 10th percentile in dB. steady room tone moves less than speech or music
     pub quiet_spread_db: f64,
 }
 
@@ -50,7 +43,6 @@ pub struct OneSidedRange {
 #[derive(Debug, Clone, Serialize)]
 pub struct PhaseRange {
     pub range: TimeRange,
-    /// mean correlation of the windows that cancel
     pub correlation: f64,
 }
 
@@ -58,7 +50,6 @@ pub struct PhaseRange {
 #[serde(rename_all = "kebab-case")]
 pub enum StereoKind {
     Stereo,
-    /// both channels carry the same signal
     DualMono,
     /// channels are polarity-inverted copies: cancels when summed to mono
     PhaseInverted,
@@ -72,9 +63,7 @@ pub struct StereoStats {
     pub correlation: f64,
     /// rms_dbfs(left) − rms_dbfs(right) over windows where either is active
     pub balance_db: f64,
-    /// 20·log10(rms(L+R) / (rms(L) + rms(R))): 0 dB for identical channels,
-    /// ≈ −3 dB for uncorrelated, strongly negative when summing cancels.
-    /// clamped at −60
+    /// 0 dB for identical sides, about −3 dB if uncorrelated, and a floor of −60 dB
     pub mono_sum_loss_db: f64,
     pub kind: StereoKind,
 }
@@ -82,9 +71,7 @@ pub struct StereoStats {
 #[derive(Debug, Clone, Serialize)]
 pub struct SurroundStats {
     pub center_active_ratio: f64,
-    /// share of LFE energy above 120 Hz (2nd-order Butterworth high-pass);
-    /// None when there's no LFE or it's silent. a proper LFE is near 0,
-    /// full-band content is a mis-routed channel
+    /// a proper LFE stays near zero above 120 Hz. None if it is absent or silent
     pub lfe_highband_ratio: Option<f64>,
     /// mean rms_dbfs of surround channels minus mean rms_dbfs of L and R;
     /// None when the layout lacks either side
@@ -97,9 +84,7 @@ pub struct ChannelsResult {
     /// channels with active_ratio < 0.02 while some other channel has
     /// active_ratio ≥ 0.2
     pub silent_channels: Vec<usize>,
-    /// stretches ≥ 5 s where a channel was inactive while another channel
-    /// (for a side of the front pair, the other side) was active in the
-    /// same windows; not reported for channels already in silent_channels
+    /// a quiet side needs an active reference in the same windows. wholly silent channels are separate
     pub silent_ranges: Vec<SilentRange>,
     /// stretches ≥ 5 s of the front pair where one side is ≥ 10 dB under
     /// the other while both are active, sorted by start
@@ -113,50 +98,7 @@ pub struct ChannelsResult {
     pub surround: Option<SurroundStats>,
 }
 
-/// contract:
-/// - windows of 400 ms, hop = window, carried across feed() boundaries; a
-///   trailing partial window ≥ 100 ms still counts
-/// - per window and channel: RMS and whether it's active (> −60 dBFS)
-/// - correlation: Pearson per window where both L and R are active, then
-///   the mean; kind: ≥ 0.98 DualMono, ≤ −0.5 PhaseInverted, else Stereo.
-///   with no active windows correlation = 0 and kind = Stereo
-/// - the LFE high-pass runs on the LFE channel's samples continuously
-///   across feeds (filter state persists)
-/// - unit tests must cover: identical L and R → DualMono, balance 0,
-///   mono_sum_loss ≈ 0; R = −L → PhaseInverted, mono_sum_loss ≤ −40;
-///   independent noise → Stereo, mono_sum_loss ≈ −3 ± 0.5; R at −6 dB of L
-///   → balance ≈ +6; right channel zero for the whole file → in
-///   silent_channels; right channel zero only from 10 s to 20 s of a 30 s
-///   file → one SilentRange on channel 1 covering ≈ 10–20 s and not in
-///   silent_channels; a 5.1 buffer whose LFE carries a 1 kHz tone →
-///   lfe_highband_ratio > 0.9, LFE carrying 40 Hz → < 0.1
-/// - one_sided: a window leans when L and R are both active and one is
-///   ≥ 10 dB under the other. a stretch runs over leaning windows with the
-///   same quiet side, bridging up to 2 s of windows that don't lean (pauses
-///   in speech) and ending at a window that leans the other way. it is kept
-///   when it spans ≥ 5 s from its first to its last leaning window and at
-///   least half its windows lean. levels and spread cover every window in
-///   the stretch; a quiet side that is silent in some of them counts at
-///   the −120 dB floor, so it doesn't read as steady
-/// - silent ranges: a window counts when the channel is inactive and its
-///   reference is active. the reference is the other side for a channel of
-///   the front pair (centre-only dialogue leaves both sides quiet, which is
-///   normal) and any other channel otherwise. windows where the reference
-///   is quiet too (pauses) bridge up to 2 s without ending the stretch; the
-///   channel turning active ends it. a stretch spans its first to its last
-///   counting window, and is kept when it lasts ≥ 5 s and the reference's
-///   mean level over it is ≥ 20 dB above the channel's
-/// - silent ranges carry the same level and spread for the silent channel,
-///   so faint room tone (−70 dBFS, steady) can be told from digital zero
-/// - out_of_phase: the per-window correlation of the front pair, where both
-///   sides are active. a stretch runs over windows under −0.3, bridging up
-///   to 2 s of windows where a side is quiet and ending at one that isn't
-///   under −0.3. kept when it spans ≥ 3 s, first to last cancelling window.
-///   the whole-film figure averages a flipped music cue away
-/// - unit tests must also cover: right at −25 dB of left from 10 s to 20 s
-///   → one stretch on channel 1 at ≈ 10–20 s with a small spread; the same
-///   for 4 s → none; speech-like bursts with 1 s pauses on one side → one
-///   stretch, not several; right at −6 dB of left all along → none
+/// ADR-0002
 pub struct ChannelAnalyser {
     roles: Vec<ChannelRole>,
     sample_rate: u32,
@@ -165,11 +107,9 @@ pub struct ChannelAnalyser {
     min_partial_frames: usize,
     frames_total: u64,
 
-    // whole-file accumulators, per channel
     sum_sq: Vec<f64>,
     peak: Vec<f32>,
 
-    // current window
     win_frames: usize,
     win_sq: Vec<f64>,
     win_pair: PairSums,
@@ -179,7 +119,6 @@ pub struct ChannelAnalyser {
     windows: usize,
 
     pair: Option<(usize, usize)>,
-    /// sum over the file of (L + R)², for the mono sum
     mono_sum_sq: f64,
     corr_sum: f64,
     corr_windows: usize,
@@ -194,7 +133,6 @@ pub struct ChannelAnalyser {
     lfe_hp_sq: f64,
 }
 
-/// sums for one window's Pearson correlation
 #[derive(Debug, Clone, Copy, Default)]
 struct PairSums {
     l: f64,
@@ -215,16 +153,13 @@ impl PairSums {
     }
 }
 
-/// rms above −60 dBFS
 const ACTIVE_DBFS: f64 = -60.0;
 const WINDOW_SECONDS: f64 = 0.4;
 const MIN_PARTIAL_SECONDS: f64 = 0.1;
 const DUAL_MONO_CORRELATION: f64 = 0.98;
 const PHASE_INVERTED_CORRELATION: f64 = -0.5;
 const MIN_SILENT_RANGE_SECONDS: f64 = 5.0;
-/// over a silent range its reference is at least this much louder: in a
-/// quiet passage both sides hover round the activity line, a few dB apart,
-/// and neither has dropped out
+/// a quiet passage can hover around the activity line on both sides without a dropout
 const SILENT_RANGE_MARGIN_DB: f64 = 20.0;
 const ONE_SIDED_DB: f64 = 10.0;
 const MIN_ONE_SIDED_SECONDS: f64 = 5.0;
@@ -280,7 +215,6 @@ impl ChannelAnalyser {
         }
     }
 
-    /// whole interleaved frames; a trailing partial frame is ignored
     pub fn feed(&mut self, interleaved: &[f32]) {
         if self.channels == 0 {
             return;
@@ -443,8 +377,6 @@ impl ChannelAnalyser {
         self.power(window, channel) > db_to_power(ACTIVE_DBFS)
     }
 
-    /// a channel over windows first..=last: power mean in dBFS, and the
-    /// 90th minus 10th percentile of its window levels
     fn level(&self, channel: usize, first: usize, last: usize) -> (f64, f64) {
         let span = (last - first + 1) as f64;
         let mean = (first..=last).map(|w| self.power(w, channel)).sum::<f64>() / span;
@@ -531,7 +463,6 @@ impl ChannelAnalyser {
         out
     }
 
-    /// the quiet channel of a window that leans, None otherwise
     fn leaning(&self, w: usize) -> Option<usize> {
         let (li, ri) = self.pair?;
         if !(self.is_active(w, li) && self.is_active(w, ri)) {
@@ -776,7 +707,6 @@ mod tests {
         (seconds * f64::from(SR)) as usize
     }
 
-    /// builds an interleaved buffer from a per-(frame, channel) generator
     fn build(channels: usize, n: usize, mut f: impl FnMut(usize, usize) -> f32) -> Vec<f32> {
         let mut out = Vec::with_capacity(channels * n);
         for i in 0..n {
@@ -938,7 +868,6 @@ mod tests {
         assert_eq!(res.per_channel[1].active_ratio, 0.0);
         assert!((res.per_channel[0].active_ratio - 1.0).abs() < 1e-9);
         let s = res.stereo.expect("stereo stats");
-        // no window has both sides active
         assert_eq!(s.correlation, 0.0);
         assert_eq!(s.kind, StereoKind::Stereo);
         assert!(s.balance_db.is_finite() && s.balance_db > 60.0);
@@ -977,7 +906,6 @@ mod tests {
         assert_eq!(sr.channel, 1);
         assert!((sr.range.start - 10.0).abs() < 0.41, "{:?}", sr.range);
         assert!((sr.range.end - 20.0).abs() < 0.41, "{:?}", sr.range);
-        // digital zero sits at the floor
         assert_eq!(sr.level_dbfs, DIFF_FLOOR_DBFS);
     }
 
@@ -1022,7 +950,6 @@ mod tests {
     #[test]
     fn trailing_partial_window_counts_only_from_100ms() {
         let roles = channel_roles(Some("mono"), 1);
-        // 2 full windows of silence, then a loud partial window
         let with_tail = |tail: f64| -> f64 {
             let quiet = frames(0.8);
             let buf: Vec<f32> = (0..quiet + frames(tail))
@@ -1066,7 +993,6 @@ mod tests {
         let mut noise = Noise::new(12);
         let buf = build(6, frames(5.0), |i, c| match c {
             3 => lfe(i),
-            // surrounds 6 dB under the front
             4 | 5 => noise.next(0.25),
             _ => noise.next(0.5),
         });
@@ -1145,7 +1071,6 @@ mod tests {
         assert_eq!(res.silent_ranges.len(), 1, "{:?}", res.silent_ranges);
         let sr = &res.silent_ranges[0];
         assert_eq!(sr.channel, 1);
-        // from the first window it's missed to the end of the last burst
         assert!(
             sr.range.start < 5.5 && sr.range.end > 23.5,
             "{:?}",
@@ -1210,7 +1135,6 @@ mod tests {
         );
         assert!(p.correlation < -0.9, "{p:?}");
 
-        // two seconds of it isn't enough to matter
         let (from, to) = (frames(10.0), frames(12.0));
         let buf: Vec<f32> = (0..frames(30.0))
             .flat_map(|i| {

@@ -1,24 +1,4 @@
-//! two things a finished mix shouldn't carry: a DC offset (the whole
-//! waveform pushed off zero by a faulty interface or plugin; it wastes
-//! headroom and clicks at every cut) and line-up tone left in at the head
-//! or tail, the 1 kHz that goes with bars.
-//!
-//! contract:
-//! - dc_offset: each channel's mean sample value, signed and linear
-//! - tone: the channels are mixed and cut into 100 ms blocks; a block is
-//!   tone when 1 kHz (Goertzel, which lands exactly on a bin at 100 ms)
-//!   holds ≥ TONE_SHARE of its power and it's louder than TONE_FLOOR dBFS.
-//!   both are taken with the block's mean removed: a DC offset, the other
-//!   fault here, adds power the 1 kHz bin can't see
-//!   runs of tone blocks lasting ≥ TONE_MIN seconds are reported wherever
-//!   they are; the rules decide which ones matter (the head and the tail)
-//! - pops: the sync beep of a countdown leader (a 2-pop), a frame or two of
-//!   1 kHz alone in silence. the mix is cut into 10 ms blocks (an exact
-//!   1 kHz bin at 32, 44.1, 48 and 96 kHz), each quiet (under −60 dBFS),
-//!   tone (as above) or other. a run of non-quiet blocks is a pop when it
-//!   lasts at most 120 ms, has at least two tone blocks and at most two
-//!   others (the part-filled blocks at its edges), and has ≥ 200 ms of
-//!   quiet before it and after it (or the end of the file)
+//! ADR-0002
 
 use serde::Serialize;
 
@@ -46,7 +26,6 @@ const POP_KEEP: usize = 20;
 pub struct SignalsResult {
     pub dc_offset: Vec<f64>,
     pub tone: Vec<TimeRange>,
-    /// 1 kHz beeps alone in silence, the first few
     #[serde(default)]
     pub pops: Vec<TimeRange>,
 }
@@ -84,7 +63,6 @@ impl Goertzel {
         }
     }
 
-    /// one sample in; the block's verdict when that filled it
     fn push(&mut self, x: f64, quiet_dbfs: f64) -> Option<Block> {
         let s0 = x + self.coeff * self.s1 - self.s2;
         self.s2 = self.s1;
@@ -127,7 +105,6 @@ impl Goertzel {
     }
 }
 
-/// a run of non-quiet 10 ms blocks that might be a pop
 #[derive(Debug, Clone, Copy)]
 struct PopRun {
     start: u64,
@@ -149,7 +126,6 @@ pub struct SignalsAnalyser {
     pop_blocks: u64,
     quiet: u32,
     pop_run: Option<PopRun>,
-    /// a pop's blocks, waiting for the quiet after it
     pending: Option<(u64, u64)>,
     pops: Vec<TimeRange>,
 }
@@ -174,7 +150,6 @@ impl SignalsAnalyser {
         }
     }
 
-    /// interleaved samples, whole frames
     pub fn feed(&mut self, chunk: &[f32]) {
         let ch = self.channels;
         let scale = 1.0 / ch as f64;
@@ -187,7 +162,6 @@ impl SignalsAnalyser {
             }
             self.frames += 1;
             let x = mix * scale;
-            // quiet counts as not-tone here, as it always has
             if let Some(b) = self.tone_block.push(x, f64::NEG_INFINITY) {
                 if b == Block::Tone {
                     self.run_start.get_or_insert(self.blocks);
@@ -264,7 +238,6 @@ impl SignalsAnalyser {
 
     pub fn finish(mut self) -> SignalsResult {
         self.close_run();
-        // the file ending is as good as the quiet after a pop
         if let Some((start, end)) = self.pending {
             self.keep_pop(start, end);
         }
@@ -303,7 +276,6 @@ mod tests {
         (amp * (2.0 * std::f64::consts::PI * hz * t).sin()) as f32
     }
 
-    /// something busy, nothing like a tone
     fn music(t: f64) -> f32 {
         sine(t, 220.0, 0.2) + sine(t, 330.0, 0.15) + sine(t, 1210.0, 0.05) + sine(t, 87.0, 0.2)
     }
@@ -378,7 +350,6 @@ mod tests {
         );
         assert!(r.tone.is_empty());
 
-        // a beep with sound right after it is part of the film
         let r = run(10.0, |t| {
             let s = if (2.0..2.05).contains(&t) {
                 sine(t, 1000.0, 0.1)
@@ -390,7 +361,6 @@ mod tests {
             [s, s]
         });
         assert!(r.pops.is_empty(), "{:?}", r.pops);
-        // and so is a longer one
         let r = run(10.0, |t| {
             let s = if (2.0..2.5).contains(&t) {
                 sine(t, 1000.0, 0.1)

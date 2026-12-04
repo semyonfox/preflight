@@ -1,8 +1,5 @@
-// the desktop shell: every command is a thin call into preflight-core, run
-// off the main thread (async, with file and ffmpeg work on the blocking
-// pool) so the window stays responsive while ffmpeg works. closing the
-// window during a check or fix cancels it and waits for the core to stop
-// ffmpeg and remove its partial files
+// commands move file and ffmpeg work off the main thread so the window stays responsive
+// closing cancels work and lets it remove partial files before the window exits
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -29,13 +26,10 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 #[derive(Default)]
 struct AppState {
-    /// which check or fix owns the result
     runs: Mutex<Runs>,
-    /// the report on screen
     last: Mutex<Option<Shown>>,
     /// films measured this session; another destination only needs judging
     measured: Mutex<Vec<Remembered>>,
-    /// a film passed on the command line ("open with" in a file manager)
     opened: Mutex<Option<PathBuf>>,
     /// checks and fixes running, which closing the window waits for
     busy: Arc<AtomicUsize>,
@@ -44,7 +38,6 @@ struct AppState {
     estimating: Mutex<Arc<AtomicBool>>,
 }
 
-/// a cancel flag for a new estimate, with the one before it set
 fn next_estimate(state: &AppState) -> Arc<AtomicBool> {
     let fresh = Arc::new(AtomicBool::new(false));
     if let Ok(mut e) = state.estimating.lock() {
@@ -76,7 +69,6 @@ struct Remembered {
     carried: Vec<Finding>,
 }
 
-/// counts a long command as running until it's dropped
 struct Busy(Arc<AtomicUsize>);
 
 impl Busy {
@@ -92,13 +84,10 @@ impl Drop for Busy {
     }
 }
 
-/// how long closing waits for a cancelled command before giving up on it
 const CLOSE_WAIT: Duration = Duration::from_secs(20);
 
-/// reports kept for judging again, newest last
 const REMEMBERED: usize = 6;
 
-/// the same file, unchanged since it was measured
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FilmKey {
     path: PathBuf,
@@ -151,7 +140,6 @@ fn show(state: &AppState, key: Option<FilmKey>, report: &Report) -> CmdResult<()
     Ok(())
 }
 
-/// the report on screen, if there is one
 fn shown(state: &AppState) -> CmdResult<Report> {
     state
         .last
@@ -169,7 +157,6 @@ struct PresetInfo {
     summary: Option<String>,
 }
 
-/// what the result screen needs in one go
 #[derive(Serialize)]
 struct Outcome {
     report: Report,
@@ -189,7 +176,6 @@ struct ProgressEvent {
     attempt: u64,
     stage: &'static str,
     fraction: f64,
-    /// seconds left, once the core has timed enough to say
     eta: Option<f64>,
 }
 
@@ -256,7 +242,6 @@ fn outcome(report: Report, preset: &Preset, output: &Output) -> Outcome {
     }
 }
 
-/// runs blocking work on tokio's blocking pool and flattens the join error
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> CmdResult<T> + Send + 'static,
 ) -> CmdResult<T> {
@@ -295,7 +280,6 @@ async fn check(
     let cached = recall(&state, &path);
     let measured = cached.is_none();
     let result = async {
-        // measured before and unchanged: only the judging is new
         if let Some((known, carried)) = cached {
             let preset = preset::load(&preset).map_err(err)?;
             let mut report = pipeline::judge(known.into(), &preset);
@@ -332,12 +316,9 @@ async fn check(
     Ok(result)
 }
 
-/// the fix list and file name again after the settings change, from the
-/// report already on screen
 #[tauri::command]
 async fn replan(state: State<'_, AppState>, preset: String, output: Output) -> CmdResult<Outcome> {
     let report = shown(&state)?;
-    // output_path_for looks for a free name in the output folder
     blocking(move || {
         let preset = preset::load(&preset).map_err(err)?;
         Ok(outcome(report, &preset, &output))
@@ -357,7 +338,6 @@ async fn fix(
     gpu: Option<bool>,
     attempt: u64,
 ) -> CmdResult<FixDone> {
-    // the card is tried for an encode only where checks may use it
     let output = Output {
         cpu_only: !gpu.unwrap_or(true),
         ..output.unwrap_or_default()
@@ -397,7 +377,6 @@ async fn fix(
             )
             .map_err(err)?,
         };
-        // "convert" makes a copy named for its format, a fix "- fixed"
         let out = fix::copy_path(&report, &preset, &fixes, &output);
         let fixed = fix::apply_with(
             &tools, &report, &preset, &fixes, &out, &output, &progress, &cancel,
@@ -422,7 +401,6 @@ async fn fix(
     Ok(done)
 }
 
-/// where "Make a copy as" would save the film on screen in `output`'s format
 #[tauri::command]
 fn convert_path(state: State<'_, AppState>, output: Output) -> CmdResult<PathBuf> {
     let report = shown(&state)?;
@@ -466,15 +444,12 @@ async fn snippet(state: State<'_, AppState>, path: PathBuf, seconds: f64) -> Cmd
 
 #[derive(Serialize)]
 struct SizeCheck {
-    /// about how big the copy will be
     bytes: Option<u64>,
-    /// room left where it goes
     free: Option<u64>,
     /// what the sound is rewritten as, None when it's copied
     sound: Option<SoundWrite>,
 }
 
-/// for the fix sheet: whether the copy the ticked fixes make will fit
 #[tauri::command]
 async fn size_check(
     state: State<'_, AppState>,
@@ -497,9 +472,7 @@ async fn size_check(
     .await
 }
 
-/// for the fix sheet: how big the copy gets, how long it takes and how the
-/// picture comes out, from a few seconds encoded. None when the ticked
-/// fixes copy the picture
+/// the fix sheet gets a sample encode only when the selected fixes re-encode the picture
 #[tauri::command]
 async fn estimate(
     state: State<'_, AppState>,
@@ -523,7 +496,6 @@ async fn estimate(
     .await
 }
 
-/// the fix sheet closed: its estimate has nothing left to show
 #[tauri::command]
 fn stop_estimating(state: State<'_, AppState>) {
     stop_estimate(&state);
@@ -534,8 +506,6 @@ async fn reveal(path: PathBuf) -> CmdResult<()> {
     blocking(move || tauri_plugin_opener::reveal_item_in_dir(&path).map_err(err)).await
 }
 
-/// writes the html report next to the film, or in Documents when that
-/// folder can't be written to, and returns where it went
 #[tauri::command]
 async fn save_report(app: AppHandle, state: State<'_, AppState>) -> CmdResult<PathBuf> {
     let report = shown(&state)?;
@@ -709,7 +679,6 @@ mod tests {
         let state = AppState::default();
         remember(&state, FilmKey::of(&film), &report_for(&film));
         assert!(recall(&state, &film).is_some());
-        // a new export over the same name is a different film
         std::fs::write(&film, b"longer now").expect("rewrite");
         assert!(recall(&state, &film).is_none());
         let _ = std::fs::remove_dir_all(&dir);

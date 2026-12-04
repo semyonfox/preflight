@@ -1,5 +1,3 @@
-//! the fix button end to end: build a broken film, fix it, check the copy
-
 mod common;
 
 use std::f64::consts::TAU;
@@ -102,7 +100,6 @@ fn files_in(dir: &Path) -> Vec<String> {
     names
 }
 
-/// fixes with exactly `ids` and returns the before and after reports
 fn fix_with(path: &Path, preset_id: &str, ids: &[FixId]) -> (Report, Report, PathBuf) {
     fix_as(path, preset_id, ids, &Output::default())
 }
@@ -155,8 +152,6 @@ fn fix_as(
     (before, after, out)
 }
 
-/// fix_as for fixes the planner wouldn't offer on its own, such as a
-/// re-encode of a picture that's already H.264
 fn fix_as_unchecked(
     path: &Path,
     preset_id: &str,
@@ -236,8 +231,6 @@ fn too_loud_mix_comes_down_to_target_with_peaks_in_bounds() {
         after.to_text()
     );
     assert!(l.true_peak_dbtp <= -1.0, "true peak {}", l.true_peak_dbtp);
-    // the picture was copied, so the re-check kept its measurements rather
-    // than decoding it again
     let sentinel = after
         .picture
         .as_ref()
@@ -253,7 +246,6 @@ fn too_loud_mix_comes_down_to_target_with_peaks_in_bounds() {
         out.file_name().map(|n| n.to_string_lossy().into_owned()),
         Some("fix_loud - fixed.mov".into())
     );
-    // the picture was copied, not re-encoded
     assert_eq!(picture_hash(&path), picture_hash(&out));
 }
 
@@ -349,7 +341,6 @@ fn leaning_mix_is_evened_out_at_the_same_loudness() {
     let preset = ok(preset::load("festival-master"), "preset");
     let offer = fix::options(&before, &preset);
     let offer = offer.iter().find(|o| o.id == FixId::Balance);
-    // it clears a Fail, so it's ticked
     assert!(offer.is_some_and(|o| o.recommended), "{offer:?}");
 
     let (b, i) = sound_level(&after);
@@ -427,7 +418,6 @@ fn room_tone_stretch_is_centred_and_the_rest_left_alone() {
     let preset = ok(preset::load("festival-master"), "preset");
     let offer = fix::options(&before, &preset);
     let offer = offer.iter().find(|o| o.id == FixId::CentreOneSided);
-    // a Warn, so offered but not ticked
     assert!(offer.is_some_and(|o| !o.recommended), "{offer:?}");
     let covers = offer.map(|o| o.covers.clone()).unwrap_or_default();
     assert_eq!(covers.len(), 1, "{covers:?}");
@@ -437,7 +427,6 @@ fn room_tone_stretch_is_centred_and_the_rest_left_alone() {
     let a = after.audio.as_ref().map(|a| a.channels.clone());
     let a = a.unwrap_or_else(|| panic!("no audio after"));
     assert!(a.one_sided.is_empty(), "{:?}", a.one_sided);
-    // the centred tone outside the stretch is as loud as it was
     let (_, before_i) = sound_level(&before);
     let (_, after_i) = sound_level(&after);
     assert!((before_i - after_i).abs() < 0.5, "{before_i} → {after_i}");
@@ -516,7 +505,6 @@ fn web_export_becomes_prores_with_pcm_and_tags() {
     assert!(!has(&after, CheckId::VideoCodec), "{}", after.to_text());
     assert!(!has(&after, CheckId::AudioCodec), "{}", after.to_text());
     assert!(!has(&after, CheckId::ColorTags), "{}", after.to_text());
-    // the starved H.264 is still starved inside the ProRes
     if has(&before, CheckId::Bitrate) {
         let carried = after.findings.iter().find(|f| f.check == CheckId::Bitrate);
         let carried =
@@ -545,7 +533,6 @@ fn colour_tags_are_added_without_re_encoding() {
     assert!(has(&before, CheckId::ColorTags));
     assert!(!has(&after, CheckId::ColorTags), "{}", after.to_text());
     let bitrate = |r: &Report| r.file.video.as_ref().and_then(|v| v.bit_rate);
-    // a stream copy keeps the exact same bitrate
     assert_eq!(bitrate(&before), bitrate(&after));
 }
 
@@ -627,7 +614,6 @@ fn ntsc_rate_conforms_to_24_and_stays_in_sync() {
     assert!(!has(&after, CheckId::FrameRate), "{}", after.to_text());
     let v = after.file.video.as_ref().map(|v| v.frame_rate);
     assert_eq!(v.map(|r| (r.num, r.den)), Some((24, 1)));
-    // picture and sound both 0.1% shorter, still together
     let a = after.audio.as_ref().map(|a| a.duration).unwrap_or_default();
     let v = after
         .file
@@ -661,7 +647,6 @@ fn mains_hum_is_notched_out() {
     let path = workspace(&src, "hum");
     let (before, after, _) = fix_with(&path, "festival-master", &[FixId::Dehum]);
     assert!(has(&before, CheckId::Hum), "{}", before.to_text());
-    // the fixture carries hum and nothing else it could be blamed on
     assert!(!has(&before, CheckId::DcOffset), "{}", before.to_text());
     assert!(!has(&after, CheckId::Hum), "{}", after.to_text());
 }
@@ -854,7 +839,6 @@ fn filling_a_silent_front_right_keeps_the_centre_and_surrounds() {
             .as_ref()
             .map_or(f64::NAN, |a| a.channels.per_channel[c].rms_dbfs)
     };
-    // the dialogue channel and the surrounds come through untouched
     for c in [2, 4, 5] {
         assert!(
             (level(&before, c) - level(&after, c)).abs() < 0.1,
@@ -869,7 +853,6 @@ fn filling_a_silent_front_right_keeps_the_centre_and_surrounds() {
 
 #[test]
 fn a_hot_five_one_folded_to_stereo_is_limited() {
-    // every channel near full scale: the fold-down adds them up
     let src = five_one("fix_51_hot.mov", -2.0, |t, g| g * (TAU * 660.0 * t).sin());
     let path = workspace(&src, "51-down");
     let (before, after, _) = fix_with(&path, "online-screener", &[FixId::Downmix]);
@@ -1135,7 +1118,6 @@ fn a_square_wave_through_aac_stays_under_the_limit() {
         sound: fix::SoundFormat::Aac,
         ..Output::default()
     };
-    // once copying the picture, once re-encoding it
     for ids in [&[FixId::TruePeak][..], &[FixId::TruePeak, FixId::H264][..]] {
         let (before, after, out) = fix_as_unchecked(&path, "online-screener", ids, &output);
         let tp = after.audio.as_ref().map(|a| a.loudness.true_peak_dbtp);
@@ -1190,8 +1172,7 @@ fn a_countdown_beep_is_cut_off_the_front() {
     );
 }
 
-/// a grainy 720p picture, so what an encode costs depends on what it's
-/// given, and a sampled guess has something to get wrong
+/// grain at 720p so the sample estimates encoding work and detail loss on difficult content
 const GRAINY: Video = Video {
     rate: 25,
     filter: Some("scale=1280:720,noise=alls=6:allf=t+u"),
@@ -1243,7 +1224,6 @@ fn the_estimate_comes_close_to_the_copy_it_predicts() {
     let est = estimate_of(&report, &output);
     assert!(est.picture.hardware.is_none());
     assert_ne!(est.picture.loss, Loss::Clear, "{:?}", est.picture.score);
-    // asked again, it's remembered rather than encoded again
     let started = std::time::Instant::now();
     assert_eq!(estimate_of(&report, &output).picture, est.picture);
     assert!(
@@ -1313,7 +1293,6 @@ fn a_copy_the_graphics_card_wins_is_whole_tagged_and_made_by_it() {
         after.file.duration,
         before.file.duration
     );
-    // ffmpeg names the encoder in the stream's tags
     let tags = ok(
         std::process::Command::new(tools().ffprobe)
             .args([
@@ -1353,7 +1332,6 @@ fn a_master_converts_to_ten_bit_hevc_in_mp4_and_says_so_first() {
         ..Output::default()
     };
     let ids = [FixId::Convert];
-    // the sheet's lines: pcm can't go in an mp4, so it becomes AAC
     let sound = fix::sound_written(&report, &preset, &ids, &output).expect("rewritten sound");
     assert_eq!(sound.codec, "aac");
     let est = ok(

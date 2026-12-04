@@ -1,8 +1,4 @@
-# how to fix each finding by hand, per editing app. keys are CheckId in
-# kebab-case. every list is short on purpose: the reader is mid-deadline and
-# wants the menu path, not a lesson. menu names follow DaVinci Resolve 19/20,
-# Premiere Pro 2024+, Final Cut Pro 11 and CapCut desktop; when a path is
-# version dependent the step says so instead of guessing
+# use kebab-case CheckId keys and short menu paths for someone mid-deadline
 
 [video-codec]
 resolve = [

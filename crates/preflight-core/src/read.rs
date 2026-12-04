@@ -1,31 +1,4 @@
-//! the check's one read of the film. a single ffmpeg decodes the picture
-//! and the chosen sound stream together, so the file comes off the disk
-//! once: the picture detectors run inside ffmpeg and log, and the picture
-//! samples and the sound come back on one pipe as AVI, the simplest
-//! container ffmpeg can stream both raw kinds through.
-//!
-//! contract:
-//! - command: ffmpeg -nostdin -hide_banner -nostats -loglevel level+info
-//!   -progress pipe:2 [-hwaccel <accel::pick>] -i <path>, then with the picture
-//!   `-filter_complex <each of picture::graphs()> -map [dout] -f null -
-//!   -map [mout] -f null - -map [lout]`, then with sound `-map 0:a:<n>`,
-//!   then `-c:v rawvideo -c:a pcm_f32le -f avi pipe:1`
-//! - the AVI is read as a stream: chunk ids `NNdc`/`NNdb` are picture
-//!   samples and `NNwb` sound, NN being the output stream (the picture
-//!   samples come first when there are any). RIFF and LIST headers are
-//!   stepped into without trusting their sizes (on a pipe ffmpeg can't go
-//!   back to fill them in); hdrl, idx1, ix00, JUNK and the rest are skipped
-//! - sound goes to the audio analysers on a thread of their own through a
-//!   bounded channel, so ffmpeg keeps decoding while the slower side works;
-//!   the picture samples are cheap and handled as they arrive
-//! - progress: the picture by ffmpeg's out_time_us, the sound by the
-//!   samples analysed
-//! - cancel kills ffmpeg and returns Error::Cancelled. a non-zero exit is
-//!   Error::ToolFailed with the log's tail; an analyser error stops ffmpeg,
-//!   and an analyser panic is Error::Crashed, never Cancelled
-//! - stderr is read line by line lossily: ffmpeg echoes tags and paths as
-//!   raw bytes, and a Latin-1 title must not end the read (it would take
-//!   every picture detector with it)
+//! ADR-0001
 
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -45,7 +18,6 @@ use crate::{Error, Result};
 /// sound chunks in flight between the reader and the audio analysers;
 /// ffmpeg writes one per decoded audio frame, so this is a few seconds
 const SOUND_QUEUE: usize = 256;
-/// stderr lines kept for an error message
 const ERROR_TAIL: usize = 20;
 
 pub struct Sound<'a> {
@@ -175,7 +147,6 @@ pub fn film(
                         on_picture(out_time.load(Ordering::Relaxed) as f64 / 1e6);
                     }
                     (n, Kind::Sound) if n == sound_index => {
-                        // the analysers stopping (an error) ends the read too
                         if let Some(t) = &tx
                             && t.send(data.bytes).is_err()
                         {

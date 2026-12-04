@@ -1,8 +1,3 @@
-// stand-in backend for opening index.html in a plain browser while working
-// on the design. inside the app window.__TAURI__ exists and this is unused.
-// add ?verdict=pass|warn|fail to the url to pick which sample result shows,
-// and ?full=1 to see the fix sheet warn that the copy won't fit
-
 "use strict";
 
 (function () {
@@ -146,8 +141,6 @@
     ],
   };
 
-  // what the backend would offer for these findings, each with the indexes
-  // of the findings it takes care of
   const FIXES = [
     { id: "loudness", title: "Set the loudness to -23 LUFS", description: "Turns the whole mix down by about 6.2 dB. The balance of your mix stays the same, and the picture is copied untouched.", slow: false, checks: ["loudness", "true-peak"], recommended: true },
     { id: "fill-right", title: "Play the left channel on both sides", description: "Copies the left channel into the silent right one, so everyone in the room hears it.", slow: false, checks: ["silent-channel"], recommended: true },
@@ -180,7 +173,6 @@
     return out;
   }
 
-  // rules::sort: worst first, file-level before timed, then by time, title
   function sorted(list) {
     const rank = { fail: 0, warn: 1, info: 2 };
     const start = (f) => (f.ranges.length ? f.ranges[0].start : -1);
@@ -296,7 +288,6 @@
     },
   };
 
-  // what the probe alone can say, as the real first look does
   const PROBE_CHECKS = ["video-codec", "frame-rate", "resolution", "interlaced", "audio-codec", "sample-rate", "channel-layout", "multiple-audio-streams", "bitrate", "fast-start", "subtitles"];
 
   function emit(p) {

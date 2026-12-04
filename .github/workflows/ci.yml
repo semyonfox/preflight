@@ -22,6 +22,8 @@ jobs:
           fetch-depth: 2
       - name: no files over 5,000 tokens
         run: .githooks/pre-commit --all ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: check source comment counts
+        run: python3 scripts/check-comments.py
       - name: no em dashes in markdown
         run: |
           if git ls-files -z '*.md' | xargs -0 grep -nF "$(printf '\342\200\224')"; then
@@ -38,7 +40,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  # the app is its own workspace because it needs webkit
   app:
     runs-on: ubuntu-24.04
     defaults:

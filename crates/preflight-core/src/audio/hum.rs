@@ -1,6 +1,4 @@
-//! mains hum: a steady narrow peak at 50 or 60 Hz with its harmonics, the
-//! buzz a location recording picks up from lights and cables. a bass note can
-//! sit on 50 Hz for a moment; hum sits there for most of the film
+//! a bass note can cross mains frequency. hum stays there and brings harmonics with it
 
 use std::f64::consts::PI;
 
@@ -8,20 +6,16 @@ use serde::Serialize;
 
 /// everything above this goes before decimating, hum lives below 200 Hz
 const LOWPASS_HZ: f64 = 400.0;
-/// analysis rate after decimation
 const TARGET_RATE: f64 = 3000.0;
 /// window length; 0.5 s gives 2 Hz resolution, finer than mains drift
 const WINDOW_SECONDS: f64 = 0.5;
-/// mains frequencies and the harmonics we look at
 const MAINS: [f64; 2] = [50.0, 60.0];
 const HARMONICS: usize = 3;
 /// neighbouring bins either side of each harmonic, for the local floor
 const SIDE_HZ: f64 = 7.0;
 /// the fundamental must stand this far above its neighbours (power ratio)
 const PEAK_DB: f64 = 10.0;
-/// and at least one more harmonic this far
 const HARMONIC_DB: f64 = 6.0;
-/// windows quieter than this say nothing
 const QUIET_DBFS: f64 = -70.0;
 /// hum this far below full scale is inaudible under anything
 const HUM_FLOOR_DBFS: f64 = -85.0;
@@ -39,20 +33,7 @@ pub struct HumResult {
     pub level_dbfs: f64,
 }
 
-/// contract:
-/// - mixes all channels to mono, low-passes at 400 Hz (two biquads) and
-///   keeps every Nth sample to land near 3 kHz
-/// - per 0.5 s Hann-weighted window, Goertzel power at h·f0 (h = 1..3) and at
-///   h·f0 ± 7 Hz for f0 = 50 and 60; a window has hum when the fundamental
-///   is ≥ 10 dB over its neighbours, ≥ −85 dBFS, and one more harmonic is
-///   ≥ 6 dB over its own
-/// - windows under −70 dBFS RMS can't show hum but still count towards
-///   presence, which is a share of the film
-/// - the mains frequency reported is the one present in more windows
-/// - unit tests: noise alone → presence ≈ 0; noise plus 50 Hz hum with
-///   harmonics at −40 dBFS → mains 50, presence > 0.9; the same at 60;
-///   notes that move around (including one on 49 Hz) → presence < 0.3;
-///   chunked feeding gives the same answer as one feed
+/// ADR-0002
 pub struct HumDetector {
     channels: usize,
     step: usize,
@@ -206,7 +187,6 @@ fn median(v: &[f64]) -> Option<f64> {
     Some(s[s.len() / 2])
 }
 
-/// RBJ cookbook low-pass, Q = 1/√2
 #[derive(Debug, Clone, Copy)]
 struct Biquad {
     b0: f64,
@@ -236,7 +216,6 @@ impl Biquad {
     }
 
     fn run(&mut self, x: f64) -> f64 {
-        // transposed direct form II
         let y = self.b0 * x + self.z1;
         self.z1 = self.b1 * x - self.a1 * y + self.z2;
         self.z2 = self.b2 * x - self.a2 * y;
@@ -250,7 +229,6 @@ mod tests {
 
     const FS: u32 = 48_000;
 
-    /// xorshift noise in -1..1
     struct Noise(u64);
     impl Noise {
         fn next(&mut self) -> f64 {
@@ -265,7 +243,6 @@ mod tests {
         10f64.powf(dbfs / 20.0)
     }
 
-    /// stereo noise at -30 dBFS-ish plus whatever `extra(t)` adds
     fn signal(seconds: f64, extra: impl Fn(f64) -> f64) -> Vec<f32> {
         let mut n = Noise(0x9E37_79B9_7F4A_7C15);
         let frames = (seconds * f64::from(FS)) as usize;
@@ -352,7 +329,6 @@ mod tests {
 
     #[test]
     fn hum_in_one_scene_is_a_share_of_the_film() {
-        // 4 s of humming scene, then 16 s of silence
         let mut x = signal(4.0, hum(50.0, -40.0));
         x.extend(std::iter::repeat_n(0.0, x.len() * 4));
         let r = run(&x);

@@ -1,16 +1,4 @@
-//! black bars baked into the picture: letterbox (top and bottom), pillarbox
-//! (the sides), or both at once, the "windowbox" that shrinks a film on
-//! every screen.
-//!
-//! contract:
-//! - fed the same small 8-bit Y planes as the levels analyser, with their
-//!   width and height
-//! - only frames bright enough to tell a bar from a dark scene count
-//!   (mean ≥ JUDGE_MEAN); a bar row or column has every pixel ≤ BAR_LUMA
-//! - each side's bar is the size found on at least SHARE of the judged
-//!   frames (so a night sky in some shots doesn't become a bar), as a
-//!   fraction of the frame's height (top, bottom) or width (left, right)
-//! - with fewer than MIN_FRAMES judged, there's no verdict
+//! ADR-0001
 
 use serde::Serialize;
 
@@ -18,7 +6,6 @@ use serde::Serialize;
 const BAR_LUMA: u8 = 26;
 /// a frame this dark could be a night scene, which says nothing about bars
 const JUDGE_MEAN: f64 = 40.0;
-/// a bar has to be there on this share of the judged frames
 const SHARE: f64 = 0.9;
 const MIN_FRAMES: usize = 10;
 
@@ -38,7 +25,6 @@ pub struct FramingStats {
 
 #[derive(Debug, Default)]
 pub struct FramingAnalyser {
-    // per judged frame: bar sizes in pixels on each side
     seen: Vec<[u16; 4]>,
     width: usize,
     height: usize,
@@ -75,9 +61,7 @@ impl FramingAnalyser {
         if self.seen.len() < MIN_FRAMES {
             return FramingStats { judged, bars: None };
         }
-        // the biggest size at least SHARE of frames reach: sorted
-        // ascending, the frames from `at` on are the `need` largest. the
-        // epsilon keeps 0.9 × 10 at 9, not 9.000000000000002 rounded up
+        // choose the largest size reached by at least the required share of samples
         let side = |k: usize| {
             let mut v: Vec<u16> = self.seen.iter().map(|s| s[k]).collect();
             v.sort_unstable();
@@ -105,7 +89,6 @@ mod tests {
     const W: usize = 320;
     const H: usize = 180;
 
-    /// a grey picture with black bars of the given pixel sizes
     fn frame(top: usize, bottom: usize, left: usize, right: usize, grey: u8) -> Vec<u8> {
         let mut f = vec![grey; W * H];
         for r in 0..H {
@@ -156,12 +139,10 @@ mod tests {
 
     #[test]
     fn a_bar_on_exactly_the_share_counts() {
-        // 9 of 10 frames barred is 90%, enough
         let mut frames = vec![frame(20, 20, 0, 0, 120); 9];
         frames.push(frame(0, 0, 0, 0, 120));
         let b = bars(&frames).unwrap();
         assert!((b.top - 20.0 / 180.0).abs() < 1e-9, "{b:?}");
-        // 8 of 10 isn't
         let mut frames = vec![frame(20, 20, 0, 0, 120); 8];
         frames.extend(vec![frame(0, 0, 0, 0, 120); 2]);
         assert_eq!(bars(&frames).unwrap().top, 0.0);

@@ -1,29 +1,4 @@
-//! decoding the picture on the graphics card, but only where that's faster.
-//! it often isn't: a laptop's built-in graphics can take longer than the
-//! processor, while a desktop graphics card can take a third off a check.
-//! so rather than guess, a heavy film gets a short trial both ways.
-//!
-//! contract:
-//! - only heavy films are tried: at least WORTH_PIXELS of picture (width ×
-//!   height × frames, about five minutes of 1080p) in a codec graphics
-//!   cards decode. lighter films check quickly on the processor and the
-//!   trial would cost more than it could save
-//! - the trial runs the check's own picture graph over TRIAL_SECONDS from a
-//!   quarter of the way in, on the processor and on each hardware decoder
-//!   this ffmpeg offers that suits the platform. speed is measured between
-//!   ffmpeg's progress reports, so starting a decoder up doesn't count
-//!   against it. a decoder wins only if it's WIN times faster and said
-//!   nothing on stderr (at -v error, anything said is a problem)
-//! - the verdict is kept per codec, frame size and pixel format for the
-//!   rest of the session, so re-checking a fixed copy doesn't run the trial
-//!   again (a card that decodes 8-bit 4:2:0 may not decode 10-bit 4:2:2)
-//! - the trials watch the check's cancel flag and kill their ffmpeg when it
-//!   is set; a cancelled trial leaves no verdict behind. a trial that makes
-//!   no progress for STALL_SECONDS (a driver hanging at start-up) is killed
-//!   and loses
-//! - a hardware decoder can still give up part way through a film (Intel's
-//!   does on damaged frames); the pipeline then reads it again on the
-//!   processor
+//! ADR-0001
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -40,7 +15,6 @@ use crate::types::FileFacts;
 /// about five minutes of 1080p at 24 fps
 const WORTH_PIXELS: f64 = 1920.0 * 1080.0 * 24.0 * 300.0;
 const TRIAL_SECONDS: f64 = 12.0;
-/// how much faster the graphics card has to be to be used
 const WIN: f64 = 1.25;
 /// a trial that reports nothing for this long has hung
 const STALL_SECONDS: f64 = 20.0;
@@ -69,7 +43,6 @@ fn verdicts() -> &'static Mutex<HashMap<Key, Option<&'static str>>> {
     V.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// heavy enough, in a codec cards decode, for a trial to pay for itself
 fn worth_trying(facts: &FileFacts) -> bool {
     facts.video.as_ref().is_some_and(|v| {
         let pixels =
@@ -114,7 +87,6 @@ pub fn pick(
     verdict
 }
 
-/// `ffmpeg -hwaccels`, asked once
 fn available(tools: &Tools) -> &'static [String] {
     static A: OnceLock<Vec<String>> = OnceLock::new();
     A.get_or_init(|| {
@@ -135,9 +107,8 @@ fn available(tools: &Tools) -> &'static [String] {
     })
 }
 
-/// seconds of film per second of wall clock through the picture graph,
-/// between the first and last progress report; None if it went wrong, hung
-/// or was cancelled
+/// measure speed between progress reports to exclude decoder start-up.
+/// failed, stalled and cancelled trials give no rate
 fn speed(
     tools: &Tools,
     path: &Path,
@@ -273,7 +244,6 @@ mod tests {
 
     #[test]
     fn only_heavy_films_in_codecs_cards_decode_are_tried() {
-        // five minutes of 1080p is the line
         assert!(worth_trying(&film("h264", 1920, 1080, 300.0)));
         assert!(!worth_trying(&film("h264", 1920, 1080, 120.0)));
         assert!(worth_trying(&film("hevc", 3840, 2160, 90.0)));

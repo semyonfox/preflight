@@ -1,34 +1,4 @@
-//! what happens from one frame to the next, from a tiny grey copy of every
-//! frame: a single stray frame left in the edit, frames repeated because
-//! footage at another frame rate was stretched to fit the timeline, and
-//! flashing fast enough to matter for photosensitive viewers.
-//!
-//! contract:
-//! - fed once per frame, in order, with its time, its mean luma (8-bit
-//!   video range, black at 16) and its mean absolute difference from the frame before
-//!   (signalstats YDIF on the 64x36 copy the picture pass makes)
-//! - stray frames: frame i jumps away from frame i-1 and frame i+1 jumps
-//!   again, both by a cut-sized step (≥ SPIKE_FLOOR, and ≥ SPIKE_RATIO
-//!   times the steps just before and after the pair and the typical motion
-//!   around it). a normal cut is one such step; a frame left behind by a
-//!   trim, or a single black frame between shots, makes two
-//! - repeats: in stretches with steady motion (the motion step ≥ MOVING), a
-//!   frame whose step is nearly nothing (≤ REPEAT_ABS and ≤ REPEAT_RATIO of
-//!   the motion step) repeats the one before, as long as the nearest frames
-//!   either side that aren't repeats move (so runs of two repeats count,
-//!   as 24 on a 60 fps timeline and animation on threes make). the motion
-//!   step is the median of the steps that move, not of all of them:
-//!   footage that repeats most of its frames would otherwise look still.
-//!   the share of repeats among moving frames, and the most common
-//!   distance between them, tell a conversion (1 in 5 for 24 into 30, 1 in
-//!   25 for 24 into 25) from a held frame here and there
-//! - flashing: broadcast guidelines count a flash as the screen getting
-//!   brighter by ≥ 20 cd/m² and back, and more than three a second as
-//!   harmful. the frame's mean luma is turned into screen brightness for a
-//!   100-nit display (BT.1886, gamma 2.4) and a swing of ≥ FLASH_NITS and
-//!   back is one flash. the mean stands in for the whole screen, so only
-//!   flashes over most of the picture count
-//! - "typical" is the median step over WINDOW frames either side
+//! ADR-0001
 
 use serde::Serialize;
 
@@ -38,20 +8,16 @@ use crate::types::{Seconds, TimeRange};
 const SPIKE_FLOOR: f64 = 10.0;
 /// and it has to stand this far above the motion around it
 const SPIKE_RATIO: f64 = 4.0;
-/// frames either side used for the typical step
 const WINDOW: usize = 12;
 /// typical step for a stretch to count as moving
 const MOVING: f64 = 1.3;
-/// a repeated frame differs from the one before by almost nothing
 const REPEAT_ABS: f64 = 0.25;
 const REPEAT_RATIO: f64 = 0.12;
-/// seconds either side of a flashing stretch that belong to it
 const STROBE_MARGIN: f64 = 0.5;
 /// a change of screen brightness this big, in cd/m², is one half of a flash
 const FLASH_NITS: f64 = 20.0;
 /// the display the brightness is worked out for
 const PEAK_NITS: f64 = 100.0;
-/// more than three flashes a second
 const FLASH_LIMIT: usize = 3;
 /// stray frames reported by time; past this they're counted, not listed
 const KEEP: usize = 50;
@@ -59,18 +25,12 @@ const KEEP: usize = 50;
 #[derive(Debug, Clone, Serialize)]
 pub struct MotionStats {
     pub frames: u64,
-    /// when each single stray frame shows
     pub stray_frames: Vec<Seconds>,
     pub stray_count: usize,
-    /// frames in stretches with steady motion
     pub moving_frames: u64,
-    /// of those, how many repeat the frame before
     pub repeated_frames: u64,
-    /// most common number of frames between repeats, when there's a pattern
     pub repeat_every: Option<u32>,
-    /// a few of the repeats, for the timecodes on the card
     pub repeat_examples: Vec<Seconds>,
-    /// stretches with more than three flashes a second
     pub flashing: Vec<TimeRange>,
 }
 
@@ -113,9 +73,7 @@ impl MotionAnalyser {
         // the very first step compares with nothing, so start at 2
         let mut i = 2;
         while i + 2 < n {
-            // both jumps of the pair stand out from the frames right before
-            // and after it, not just from the stretch: fast motion straight
-            // after a cut is one jump and then more motion
+            // compare both jumps with their immediate neighbours so fast motion does not look stray
             let pair = step(i).min(step(i + 1));
             let around = step(i - 1).max(step(i + 2)).max(typical[i]);
             if pair >= SPIKE_FLOOR && pair >= SPIKE_RATIO * around {
@@ -147,9 +105,7 @@ impl MotionAnalyser {
             }
             moving += 1;
             let s = step(i);
-            // a repeat sits between frames that move; the first frames of
-            // a held shot don't. the nearest frame each side that isn't a
-            // repeat itself has to move, so a run of two counts
+            // require movement on both sides of a repeat so the start of a held shot does not count
             let moves = |mut near: Box<dyn Iterator<Item = usize>>| {
                 near.find(|&j| step(j) > REPEAT_ABS)
                     .is_some_and(|j| step(j) >= 0.5 * typ)
@@ -209,9 +165,7 @@ fn typical_steps(steps: &[f32]) -> Vec<f64> {
     out
 }
 
-/// the median of the steps that move, over WINDOW frames either side, or 0
-/// where fewer than a quarter of them move. repeats are left out, or a
-/// stretch that repeats most of its frames would look still
+/// require at least a quarter of the neighbouring frames to move before calling a stretch moving
 fn motion_steps(steps: &[f32]) -> Vec<f64> {
     let n = steps.len();
     let mut out = Vec::with_capacity(n);
@@ -238,7 +192,6 @@ fn motion_steps(steps: &[f32]) -> Vec<f64> {
     out
 }
 
-/// the gap between repeats that covers at least half of them, if any does
 fn common_gap(at: &[usize]) -> Option<u32> {
     if at.len() < 4 {
         return None;
@@ -251,7 +204,6 @@ fn common_gap(at: &[usize]) -> Option<u32> {
     (count * 2 >= at.len() - 1).then_some(gap as u32)
 }
 
-/// 8-bit video-range luma to cd/m² on a 100-nit display
 fn nits(luma: f64) -> f64 {
     PEAK_NITS * ((luma - 16.0) / 219.0).clamp(0.0, 1.0).powf(2.4)
 }
@@ -259,7 +211,6 @@ fn nits(luma: f64) -> f64 {
 /// swings of screen brightness, then any one-second window holding more
 /// than FLASH_LIMIT flashes, merged into stretches
 fn flashing(times: &[f32], luma: &[f32]) -> Vec<TimeRange> {
-    // each completed swing of FLASH_NITS from the last turning point
     let mut swings: Vec<f64> = Vec::new();
     let Some(&first) = luma.first() else {
         return Vec::new();
@@ -317,7 +268,6 @@ mod tests {
 
     const FPS: f64 = 24.0;
 
-    /// a film from per-frame (luma, step) pairs
     fn run(frames: &[(f64, f64)]) -> MotionStats {
         let mut m = MotionAnalyser::default();
         for (i, &(l, s)) in frames.iter().enumerate() {
@@ -326,7 +276,6 @@ mod tests {
         m.finish()
     }
 
-    /// gentle motion with a little variation, like a handheld shot
     fn shot(len: usize) -> Vec<(f64, f64)> {
         (0..len)
             .map(|i| (100.0, 3.0 + (i % 3) as f64 * 0.5))
@@ -361,7 +310,6 @@ mod tests {
         let s = run(&cadence(&[true, false, false], 600));
         let r = s.repeat_ratio().unwrap_or_default();
         assert!((r - 2.0 / 3.0).abs() < 0.05, "{r}");
-        // and a held shot is still a held shot, not a stutter
         let s = run(&cadence(&[false], 600));
         assert_eq!(s.repeated_frames, 0);
     }
@@ -396,7 +344,6 @@ mod tests {
 
     #[test]
     fn busy_action_raises_the_bar_for_a_cut() {
-        // every step is big; two big ones in a row are nothing special
         let mut f: Vec<(f64, f64)> = (0..100).map(|i| (100.0, 14.0 + (i % 4) as f64)).collect();
         f[50].1 = 20.0;
         f[51].1 = 20.0;
@@ -427,7 +374,6 @@ mod tests {
 
     #[test]
     fn strobing_counts_as_flashing_and_a_single_flash_does_not() {
-        // light and dark every 3 frames: 4 flashes a second at 24 fps
         let f: Vec<(f64, f64)> = (0..96)
             .map(|i| (if (i / 3) % 2 == 0 { 40.0 } else { 200.0 }, 30.0))
             .collect();

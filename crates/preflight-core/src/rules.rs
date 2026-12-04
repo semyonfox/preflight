@@ -1,5 +1,3 @@
-//! turns measurements into findings. the only place thresholds meet prose
-
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
@@ -16,18 +14,13 @@ use crate::types::{
     is_untagged, timecode,
 };
 
-/// a listed frame rate this close counts as a match
 const FRAME_RATE_EXACT: f64 = 0.001;
 /// this close is the 1000/1001 family (23.976 vs 24), a conform not a re-edit
 const FRAME_RATE_NEAR: f64 = 0.1;
-/// full-scale clipping this bad fails rather than warns
 const CLIP_FAIL_SAMPLES: u64 = 100;
 const CLIP_FAIL_REGIONS: usize = 3;
-/// true peak more than this over the limit fails
 const TRUE_PEAK_FAIL_OVER_DB: f64 = 1.0;
-/// presets that set a target but no tolerance
 const DEFAULT_TOLERANCE_LU: f64 = 1.0;
-/// off target by more than this fails rather than warns
 const LOUDNESS_FAIL_LU: f64 = 3.0;
 const LOUDNESS_RANGE_INFO_LU: f64 = 20.0;
 /// peaks above this mean there is sound, whatever the loudness reading
@@ -39,10 +32,7 @@ const SCOPE_WIDEST: f64 = 2.8;
 const MONO_SUM_LOSS_WARN_DB: f64 = -6.0;
 const BALANCE_WARN_DB: f64 = 3.0;
 const BALANCE_FAIL_DB: f64 = 6.0;
-/// a one-sided stretch whose quiet side is this quiet and this steady only
-/// carries room tone. real room tone (a lecture hall, a classroom, a library
-/// study room) moved 1.0 to 2.5 dB over 15 s; ambience with people in it,
-/// and music, move more
+/// real room tone moved 1.0 to 2.5 dB over 15 s. music and ambience with people moved more
 const ROOM_TONE_MAX_DBFS: f64 = -45.0;
 const ROOM_TONE_SPREAD_DB: f64 = 2.5;
 /// a side under the −60 dBFS line but above this still has something on
@@ -55,7 +45,6 @@ const CENTER_QUIET_RATIO: f64 = 0.1;
 const FRONT_ACTIVE_RATIO: f64 = 0.2;
 const LFE_HIGHBAND_WARN: f64 = 0.3;
 const SURROUND_LOUD_DB: f64 = 3.0;
-/// dropouts this close to the head or tail are the film starting or ending
 const DROPOUT_EDGE: Seconds = 1.0;
 const SILENCE_GAP_MIN: Seconds = 0.020;
 /// a hole in sound that was already this quiet can't be heard (a fade's
@@ -70,96 +59,8 @@ const DROP_TO_SILENCE_DB: f64 = 100.0;
 const PICTURE_EDGE: Seconds = 2.0;
 /// slack for durations that are a whole number of analysis blocks
 const EPSILON: Seconds = 1e-6;
-/// ranges spelled out in a detail before "and N more"
 const MAX_LISTED: usize = 5;
 
-/// contract:
-/// - output sorted by severity (Fail first), then first range start, then
-///   title; file-level findings (no ranges) sort before timed ones within
-///   a severity
-/// - every timecode in `detail` comes from types::timecode with the video
-///   frame rate (None when there's no video)
-/// - channel names come from layout::role_name using audio.roles
-/// - rules (CheckId → condition → severity):
-///   - VideoCodec: no video → Fail. codec in preferred → nothing. in accepted
-///     → Info "accepted but not preferred". in neither, when the preset
-///     lists any codecs → Fail. preset lists none → nothing
-///   - FrameRate: preset list empty → nothing. within 0.001 of a listed rate
-///     → nothing. within 0.1 of one (23.976 vs 24, 29.97 vs 30) → Warn:
-///     labs usually conform with a 0.1% speed change, confirm with the
-///     festival. otherwise → Fail with fix: conform in the export settings
-///   - Resolution: judged on the picture as it plays (shown_size). short
-///     side < min_height → Fail, except a full-width landscape frame (long
-///     side ≥ min_height·16/9, no wider than 2.8:1) → Info: a scope film at
-///     1920x804 is HD in a wider shape. a DCI flat or scope frame under a
-///     cinema_container preset says nothing
-///   - CinemaContainer: cinema_container presets only. the picture inside
-///     any bars (framing) picks flat (under 2.1:1) or scope, and the frame
-///     width picks 2K or 4K (cinema_fit). a frame that isn't that size →
-///     Warn, bars or not
-///   - Interlaced: progressive_only and field_order not in
-///     {None, "progressive", "unknown"} → Fail
-///   - AudioCodec: no audio → Fail. accepted_codecs non-empty and codec not
-///     listed → Fail (e.g. aac in a master). big-endian PCM matches its
-///     little-endian name
-///   - SampleRate: list non-empty and rate not listed → Fail, fix: resample
-///     to 48 kHz in export settings
-///   - ChannelLayout: accepted_layouts non-empty: layout untagged (None or
-///     "unknown") → Warn "untagged, assumed <roles>"; tagged but not listed
-///     → Fail. independently, untagged with 6 channels → Info naming the
-///     assumed order
-///   - MultipleAudioStreams: > 1 audio stream → Info saying which was
-///     checked
-///   - Clipping: FullScale regions: clipped_samples ≥ 100 or regions ≥ 3 →
-///     Fail, else Warn; detail counts regions and names the worst (most
-///     samples) with channel and timecode; ranges = all regions. FlatTop
-///     regions → Warn "clipped before the mix, flat tops at X dBFS"
-///   - TruePeak: max set and measured > max: over by > 1 dB → Fail, else
-///     Warn; fix: true-peak limiter at the limit, or lower the master
-///   - Loudness: target set: integrated None → Fail (silent?); off target by
-///     more than tolerance: > 3 LU → Fail, else Warn; detail gives the
-///     measured value, target and the dB to move; no target → Info with
-///     the measured value
-///   - LoudnessRange: range > 20 LU → Info (fine for cinema, TV often wants
-///     ≤ 20)
-///   - SilentChannel: silent_channels → Fail per channel; silent_ranges →
-///     one Warn per channel listing its ranges
-///   - ChannelCorrelation: PhaseInverted → Fail (mono speakers cancel it,
-///     mono_sum_loss in detail); DualMono → Info; Stereo with
-///     mono_sum_loss ≤ −6 → Warn partial cancellation
-///   - ChannelBalance: |balance| > 6 → Fail, > 3 → Warn, detail says which
-///     side is louder by how much; skipped when a front side is silent
-///   - OneSided: one_sided stretches, unless they are the whole mix leaning
-///     (balance beyond 3 dB, every stretch quiet on the side the balance
-///     says, together ≥ 50% of the film), which ChannelBalance reports.
-///     stretches whose quiet side is ≤ −45 dBFS with a spread ≤ 2.5 dB are
-///     room tone → one Warn with Fix here, which also takes front silent
-///     ranges that are only faint room tone (above −90 dBFS, spread ≤ 2.5)
-///     instead of SilentChannel; the rest → one Warn that sends people to
-///     the scene. each lists timecodes and how much quieter
-///   - Surround (surround stats present): center_active_ratio < 0.1 while
-///     some front channel's active_ratio ≥ 0.2 and the centre isn't silent
-///     → Warn; lfe_highband_ratio > 0.3 → Warn mis-routed LFE;
-///     surround_minus_front_db > 3 → Warn. a stat that wasn't measured
-///     (no LFE, no surrounds) says nothing
-///   - Dropouts: ignore events within 1.0 s of where the sound starts or
-///     ends (AudioAnalysis start and end(), on the file's clock). DigitalSilence 20 ms–2 s → Warn possible gap,
-///     over 2 s → Info intentional?; LevelDrop → Warn. one finding per kind
-///     with count and worst, ranges = all events of that kind
-///   - BlackFrames: "duration" is where the picture ends (a sound track
-///     running on past it doesn't move the tail). ranges fully inside
-///     (2.0 s, duration − 2.0 s) with digital silence over them → Warn gap
-///     in the timeline, without → Info black mid-film; head/tail black →
-///     Info with durations, or Warn when the head runs 10 s or more or the
-///     tail 30 s or more (judges think the file is broken, festivals count
-///     it in the running time)
-///   - FrozenFrames: ranges inside the same body window → Info (a hold, or
-///     a missing clip? never Fail: static shots are legitimate)
-/// - unit tests build FileFacts/AudioAnalysis/PictureAnalysis by hand (all
-///   fields are pub) and must cover every rule's trigger and non-trigger,
-///   23.976 vs 24 → Warn not Fail, aac in festival-master → Fail,
-///   short head/tail black → Info only, sort order, and that a clean file against
-///   online-screener returns no Warn/Fail
 pub fn evaluate(
     facts: &FileFacts,
     preset: &Preset,
@@ -247,7 +148,6 @@ pub fn evaluate(
     out
 }
 
-/// the report order: worst first, file-level before timed, then by time
 pub fn sort(findings: &mut [Finding]) {
     findings.sort_by(|a, b| {
         Reverse(a.severity)
@@ -277,7 +177,6 @@ fn finding(
     }
 }
 
-/// one decimal, the precision every level in a detail is printed at
 fn round1(x: f64) -> f64 {
     if x.is_finite() {
         (x * 10.0).round() / 10.0
@@ -290,7 +189,6 @@ fn first_start(f: &Finding) -> Option<Seconds> {
     f.ranges.iter().map(|r| r.start).min_by(f64::total_cmp)
 }
 
-/// None (file-level) before any time
 fn cmp_start(a: Option<Seconds>, b: Option<Seconds>) -> Ordering {
     match (a, b) {
         (None, None) => Ordering::Equal,
@@ -354,7 +252,6 @@ fn list_ranges(ranges: &[TimeRange], fps: Option<FrameRate>) -> String {
     s.join(", ")
 }
 
-/// "left" for named speakers, "channel 3" when the layout gives no name
 fn channel_label(roles: &[ChannelRole], channel: usize) -> String {
     match roles.get(channel) {
         Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
@@ -362,7 +259,6 @@ fn channel_label(roles: &[ChannelRole], channel: usize) -> String {
     }
 }
 
-/// "left channel" or "channel 3"
 fn channel_noun(roles: &[ChannelRole], channel: usize) -> String {
     match roles.get(channel) {
         Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
@@ -370,7 +266,6 @@ fn channel_noun(roles: &[ChannelRole], channel: usize) -> String {
     }
 }
 
-/// "the left channel" or "channel 3", to drop into a sentence
 fn channel_phrase(roles: &[ChannelRole], channel: usize) -> String {
     match roles.get(channel) {
         Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
@@ -534,10 +429,7 @@ fn resolution(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
     if short >= min || (preset.video.cinema_container && Cinema::of_frame(w, h).is_some()) {
         return;
     }
-    // a scope film at full width (1920x804, 1920x818) is HD in a wider
-    // shape; what a spec's "1080 lines" rules out is a smaller frame. no
-    // film is wider than 2.8:1, so a flatter frame is just small, and a
-    // vertical one isn't a scope film at all
+    // scope at full HD width still counts as HD. the height rule rejects genuinely small frames
     let full_width = u64::from(min) * 16 / 9;
     if w > h && u64::from(long) >= full_width && f64::from(long) <= SCOPE_WIDEST * f64::from(short)
     {
@@ -572,7 +464,6 @@ fn resolution(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
     ));
 }
 
-/// the two shapes a cinema screen is masked to
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Cinema {
     Flat,
@@ -582,11 +473,8 @@ pub(crate) enum Cinema {
 /// a picture this wide or wider goes in the scope frame: the geometric
 /// middle of 1.85 and 2.39, so each shape goes to the nearer one
 const SCOPE_FROM: f64 = 2.1;
-/// a picture within this of the frame's shape is scaled to fill it, cutting
-/// at most this much off two sides. that also takes off the slivers of bar
-/// the framing analyser's small frames can't see
+/// cover near-matches to avoid very thin bars. fit wider mismatches so the picture survives
 const FILL_WITHIN: f64 = 0.03;
-/// wider than this is a 4K source; anything up to it goes in a 2K frame
 const WIDE_4K: u32 = 2560;
 
 impl Cinema {
@@ -606,7 +494,6 @@ impl Cinema {
         }
     }
 
-    /// the shape of a frame that's already one of the DCI ones
     pub(crate) fn of_frame(w: u32, h: u32) -> Option<Cinema> {
         [Cinema::Flat, Cinema::Scope]
             .into_iter()
@@ -617,9 +504,7 @@ impl Cinema {
 /// where a picture goes in a cinema frame, shared by the card and the fix
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CinemaFit {
-    /// the black bars to crop, as fractions of the frame
     pub bars: Bars,
-    /// the picture inside the bars, in pixels as it plays
     pub picture: (u32, u32),
     pub shape: Cinema,
     pub size: (u32, u32),
@@ -717,9 +602,7 @@ fn cinema_container(
 }
 
 pub(crate) const PROGRESSIVE_LABEL_TITLE: &str = "Labelled interlaced, picture is progressive";
-/// frames idet has to decide before its verdict outweighs the label
 const PROGRESSIVE_MIN_DECIDED: u64 = 100;
-/// at most this share of decided frames interlaced and it's progressive
 const PROGRESSIVE_MAX_FIELDS: f64 = 0.02;
 
 fn interlaced(
@@ -737,9 +620,7 @@ fn interlaced(
     if !preset.video.progressive_only || matches!(order, "progressive" | "unknown") {
         return;
     }
-    // the read looked at the frames themselves: a progressive picture with
-    // an interlaced label needs the label fixed, and deinterlacing it would
-    // only soften it
+    // a reliable progressive read calls for relabelling. deinterlacing would harm the picture
     if let Some(i) = picture.and_then(|p| p.interlace) {
         let fields = i.tff + i.bff;
         let decided = fields + i.progressive;
@@ -885,7 +766,6 @@ fn channel_layout(
             .map(|l| layout_channel_count(l))
             .collect::<Option<Vec<u16>>>()
             .is_none_or(|counts| counts.contains(&stream.channels));
-        // "unknown" is ffprobe saying there's no tag
         let tag = stream.layout.as_deref().filter(|t| !is_untagged(Some(t)));
         match tag {
             None if !count_fits => out.push(finding(
@@ -965,7 +845,6 @@ fn channel_layout(
     }
 }
 
-/// channels in an ffmpeg layout name; None for names we don't know
 fn layout_channel_count(layout: &str) -> Option<u16> {
     match layout.to_ascii_lowercase().as_str() {
         "mono" => Some(1),
@@ -1004,7 +883,6 @@ fn multiple_streams(facts: &FileFacts, checked: &AudioFacts, out: &mut Vec<Findi
     ));
 }
 
-/// most samples, earliest on ties
 fn worst_region<'a>(regions: &[&'a ClipRegion]) -> Option<&'a ClipRegion> {
     regions
         .iter()
@@ -1117,7 +995,6 @@ enum Unmeasured {
     /// no channel the loudness standard counts: an unusual layout read as
     /// plain numbered channels, or only an LFE
     Layout,
-    /// shorter than the 400 ms the measurement needs
     TooShort,
     Silent,
 }
@@ -1293,7 +1170,6 @@ fn silent_channels(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Find
     let role = |c: usize| a.roles.get(c).copied().unwrap_or(ChannelRole::Other);
     for &channel in &ch.silent_channels {
         match role(channel) {
-            // plenty of 5.1 mixes have nothing for the subwoofer
             ChannelRole::Lfe => {
                 out.push(finding(
                     CheckId::SilentChannel,
@@ -1429,7 +1305,6 @@ fn correlation(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>
             format!(
                 "Correlation is {:.2}. Summed to mono the mix {}.",
                 s.correlation,
-                // the analyser clamps a total cancellation at its floor
                 if s.mono_sum_loss_db <= channels::MONO_SUM_LOSS_FLOOR_DB {
                     format!(
                         "cancels out almost completely, {:.0} dB or more quieter",
@@ -1546,9 +1421,7 @@ pub(crate) fn room_tone(r: &OneSidedRange) -> bool {
     r.quiet_dbfs <= ROOM_TONE_MAX_DBFS && r.quiet_spread_db <= ROOM_TONE_SPREAD_DB
 }
 
-/// the one-sided finding the centring fix takes care of
 pub(crate) const ROOM_TONE_TITLE: &str = "Sound on one side in places";
-/// the orientation finding the upright fix takes care of
 pub(crate) const TURNED_TITLE: &str = "Picture is stored turned";
 
 /// a front side under the −60 dBFS line that still carries steady noise:
@@ -1602,9 +1475,7 @@ pub(crate) fn one_sided_scenes(a: &AudioAnalysis) -> Vec<&OneSidedRange> {
     }
 }
 
-/// the lean is even across the film, so turning one side up all the way
-/// through fixes it. not when it comes from particular scenes or a side
-/// that drops out: those would end up leaning the other way
+/// fix a lean only when it holds across the film. local one-sided scenes need a local fix
 pub(crate) fn lean_is_even(a: &AudioAnalysis) -> bool {
     let dropouts = a.channels.silent_ranges.iter().any(|r| {
         matches!(
@@ -1618,7 +1489,6 @@ pub(crate) fn lean_is_even(a: &AudioAnalysis) -> bool {
         && one_sided_scenes(a).is_empty()
 }
 
-/// one item per stretch, "00:01:00:00–00:01:12:00 (right 18 dB quieter)"
 fn list_stretches(items: &[(TimeRange, String)], fps: Option<FrameRate>) -> String {
     let mut s: Vec<String> = items
         .iter()
@@ -1642,7 +1512,6 @@ fn quieter_by(r: &OneSidedRange, roles: &[ChannelRole]) -> (TimeRange, String) {
     )
 }
 
-/// "one stretch", "3 stretches"
 fn stretches(n: usize) -> String {
     if n == 1 {
         "one stretch".into()
@@ -1797,7 +1666,6 @@ fn surround(a: &AudioAnalysis, out: &mut Vec<Finding>) {
     }
 }
 
-/// highest key, earliest on ties
 fn worst_event<'a>(events: &[&'a Dropout], key: fn(&Dropout) -> f64) -> Option<&'a Dropout> {
     events
         .iter()
@@ -2127,28 +1995,20 @@ const AAC_LOW_BPS_PER_CHANNEL: u64 = 64_000;
 /// share of picture frames past both black and white that reads as full
 /// range content behind a video-range label
 const FULL_RANGE_LOOK: f64 = 0.2;
-/// share of picture frames past black or white worth a mention
 const LEVELS_INFO: f64 = 0.05;
 const LEVELS_WARN: f64 = 0.2;
-/// levels squeezed twice put black near 30 and white near 219 (8-bit). the
-/// whites matter as much as the blacks: a dark or low-key film has lifted
-/// blacks too, but its brightest parts sit far below 200
+/// two range squeezes put black near 30 and white near 219. a dark shot alone proves nothing
 const WASHED_BLACK: std::ops::RangeInclusive<u8> = 26..=42;
 const WASHED_WHITE: std::ops::RangeInclusive<u8> = 200..=224;
 /// fewer sampled picture frames than this and the levels say nothing
 const LEVELS_MIN_FRAMES: u32 = 10;
-/// share of frames idet calls interlaced in a file labelled progressive
 const COMBING_RATIO: f64 = 0.2;
 const COMBING_MIN_FRAMES: u64 = 25;
-/// share of frames with a different duration from their neighbours
 const VFR_RATIO: f64 = 0.02;
 /// frame durations spread by more than this share of the average vary for
 /// real, not by timestamp rounding (one tick of 41 ms is 2.4%)
 const VFR_SPREAD: f64 = 0.1;
-/// average rate this far from the base rate, when there's no spread
 const VFR_RATE_MISMATCH: f64 = 1e-4;
-/// share of the film the hum has to run through, and how far above the
-/// sound around it, before it's worth a warning
 const HUM_WARN_PRESENCE: f64 = 0.5;
 const HUM_INFO_PRESENCE: f64 = 0.25;
 const HUM_MIN_STRENGTH_DB: f64 = 12.0;
@@ -2179,10 +2039,8 @@ fn hum(a: &AudioAnalysis, out: &mut Vec<Finding>) {
     ));
 }
 
-/// pixels this close to square are square
 const PIXEL_ASPECT_TOLERANCE: f64 = 0.01;
 
-/// sound and picture lengths further apart than this get a mention
 const AV_LENGTH_WARN: Seconds = 0.5;
 
 pub(crate) fn video_bitrate(facts: &FileFacts, v: &VideoFacts) -> Option<u64> {
@@ -2249,7 +2107,6 @@ fn bitrate(facts: &FileFacts, audio: Option<&AudioFacts>, out: &mut Vec<Finding>
     {
         let floor = AAC_LOW_BPS_PER_CHANNEL * u64::from(a.channels.max(1));
         if b < floor {
-            // what clears the floor, and never less than the usual 320
             let advise = (floor.max(320_000) / 1000).div_ceil(32) * 32;
             out.push(finding(
                 CheckId::AudioBitrate,
@@ -2271,7 +2128,6 @@ fn bitrate(facts: &FileFacts, audio: Option<&AudioFacts>, out: &mut Vec<Finding>
     }
 }
 
-/// the name an export menu uses for an ffmpeg codec id
 fn codec_name(codec: &str) -> &str {
     match codec {
         "h264" => "H.264",
@@ -2298,7 +2154,6 @@ fn codec_name(codec: &str) -> &str {
     }
 }
 
-/// menu names for a list of codec ids, each named once
 fn names(codecs: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in codecs {
@@ -2647,10 +2502,6 @@ fn vfr(p: &PictureAnalysis, facts: &FileFacts, out: &mut Vec<Finding>) {
     ));
 }
 
-// the file-level and edit-level no-nos added after the first set: shapes
-// and labels that projectors get wrong, damage, and things left in the edit
-
-/// cinema destinations (ProRes or PCM) bounce some things a web link shrugs at
 /// the usual ISO 639-2 tags, in words
 fn language_name(tag: &str) -> &str {
     match tag {
@@ -2671,9 +2522,7 @@ fn language_name(tag: &str) -> &str {
     }
 }
 
-/// soft subtitles and captions: a DCP and most festival players only show
-/// what's in the picture. burnt-in subtitles can't be seen from here, so
-/// only the separate tracks are mentioned
+/// burnt-in text survives DCP conversion. a soft track needs separate handling
 fn subtitles(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
     let tracks = &facts.subtitles;
     let captions = facts.video.as_ref().is_some_and(|v| v.closed_captions);
@@ -2862,7 +2711,6 @@ fn fast_start(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
     ));
 }
 
-/// sound and picture starting this far apart don't line up everywhere
 const SYNC_WARN: Seconds = 0.1;
 
 fn sound_sync(facts: &FileFacts, stream: Option<&AudioFacts>, out: &mut Vec<Finding>) {
@@ -2919,7 +2767,6 @@ fn alpha(facts: &FileFacts, out: &mut Vec<Finding>) {
     ));
 }
 
-/// damage worse than this many decoder errors fails outright
 const DAMAGE_FAIL_ERRORS: u64 = 10;
 /// the picture ending this much earlier than the file says is a cut-off file
 const SHORT_BY: Seconds = 1.0;
@@ -3006,7 +2853,6 @@ fn damage(p: &PictureAnalysis, facts: &FileFacts, fps: Option<FrameRate>, out: &
     }
 }
 
-/// times within `gap` of each other as one range each
 fn merge_points(at: &[Seconds], gap: Seconds) -> Vec<TimeRange> {
     let mut out: Vec<TimeRange> = Vec::new();
     for &t in at {
@@ -3150,9 +2996,7 @@ fn flashing(p: &PictureAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>)
     ));
 }
 
-/// bars this big on both axes is a windowbox
 const WINDOWBOX: f64 = 0.04;
-/// side bars this big on their own are a pillarbox
 const PILLARBOX: f64 = 0.08;
 
 fn framing(p: &PictureAnalysis, out: &mut Vec<Finding>) {
@@ -3245,24 +3089,16 @@ const LEADER_EDGE_SHARE: f64 = 0.25;
 /// a held card this long with no sound under it is a slate
 const SLATE_MIN: Seconds = 3.0;
 
-/// a countdown's sync beep (2-pop) near either end, or a still card with no
-/// sound at the head (a slate): festivals want the film's first frame at
-/// the start of the file. like bars and tone, a lab master may carry one by
-/// arrangement
-/// what a leader left in a film is made of, found once for the card and
-/// the fix that trims it
+/// ADR-0004
 pub(crate) struct Leader {
     /// what's there and how to say it, sorted by start
     head: Vec<(TimeRange, String)>,
     tail: Vec<(TimeRange, String)>,
-    /// black that runs on from the leader into the film, or up to its end
     black: Vec<TimeRange>,
     duration: Seconds,
 }
 
-/// black to keep before the film when the leader's cut off
 const LEADER_KEEP_BLACK: Seconds = 1.0;
-/// black this close to the leader is part of it
 const LEADER_GAP: Seconds = 0.5;
 
 impl Leader {
@@ -3324,23 +3160,18 @@ impl Leader {
         })
     }
 
-    /// whether black follows the head leader, a second of which is kept
     pub(crate) fn black_after_head(&self) -> bool {
         self.film_start()
             .zip(self.head.iter().map(|(r, _)| r.end).reduce(f64::max))
             .is_some_and(|(start, end)| start > end)
     }
 
-    /// whether black comes before the tail leader, a second of which is
-    /// kept
     pub(crate) fn black_before_tail(&self) -> bool {
         self.film_end()
             .zip(self.tail.iter().map(|(r, _)| r.start).reduce(f64::min))
             .is_some_and(|(end, start)| end < start)
     }
 
-    /// where the film itself starts, after the head leader and all but a
-    /// second of the black that follows it
     pub(crate) fn film_start(&self) -> Option<Seconds> {
         let end = self.head.iter().map(|(r, _)| r.end).reduce(f64::max)?;
         let black = self
@@ -3351,8 +3182,6 @@ impl Leader {
         Some(end.max(black))
     }
 
-    /// where the film ends, before the tail leader and all but a second of
-    /// the black before it
     pub(crate) fn film_end(&self) -> Option<Seconds> {
         let start = self.tail.iter().map(|(r, _)| r.start).reduce(f64::min)?;
         let black = self
@@ -3422,7 +3251,6 @@ fn leader(
     ));
 }
 
-/// line-up tone this close to the head or tail is bars and tone left in
 const TONE_EDGE: Seconds = 120.0;
 const TONE_EDGE_SHARE: f64 = 0.2;
 
@@ -3827,7 +3655,6 @@ mod tests {
         f.audio = vec![stream(0, "aac", Some("stereo"), 2)];
         let out = run_audio(&f, &master(), &a);
         assert_eq!(severities(&out, CheckId::AudioCodec), vec![Severity::Fail]);
-        // in the name an export menu uses
         assert!(
             of(&out, CheckId::AudioCodec)[0]
                 .detail
@@ -3942,7 +3769,6 @@ mod tests {
             "{info}"
         );
 
-        // the 6-channel note stands on its own when the preset takes any layout
         let mut any = master();
         any.audio.accepted_layouts.clear();
         assert_eq!(
@@ -3951,7 +3777,6 @@ mod tests {
         );
         assert!(of(&with(None, 2, &any, &stereo), CheckId::ChannelLayout).is_empty());
 
-        // untagged mono can't be any of stereo, 5.1 or 5.1(side)
         let mut mono = stereo_analysis();
         mono.roles = vec![ChannelRole::Mono];
         mono.channel_count = 1;
@@ -3965,7 +3790,6 @@ mod tests {
                 .detail
                 .contains("1 channel with no layout tag, assumed to be mono"),
         );
-        // a layout name we can't count leaves only the tagging warning
         let mut odd = master();
         odd.audio.accepted_layouts.push("hexadecagonal".into());
         assert_eq!(
@@ -3990,7 +3814,6 @@ mod tests {
         assert!(m.detail.contains("track 2 of 2"), "{}", m.detail);
         assert!(!m.detail.contains("--") && !m.fix.as_deref().unwrap_or("").contains("--"));
         assert!(m.detail.contains("AAC"), "{}", m.detail);
-        // the second stream is the aac one, so the codec rule follows it
         assert_eq!(severities(&out, CheckId::AudioCodec), vec![Severity::Fail]);
 
         let out = run_audio(&master_facts(), &master(), &stereo_analysis());
@@ -4029,7 +3852,6 @@ mod tests {
         assert_eq!(c[0].severity, Severity::Fail);
         assert_eq!(c[0].ranges.len(), 3);
         assert!(c[0].detail.contains("3 clipped regions"), "{}", c[0].detail);
-        // worst is the 9-sample region on the right at 20 s, 24 fps
         assert!(c[0].detail.contains("00:00:20:00"), "{}", c[0].detail);
         assert!(c[0].detail.contains("the right channel"), "{}", c[0].detail);
         assert!(
@@ -4124,7 +3946,6 @@ mod tests {
             vec![Severity::Fail]
         );
 
-        // no tolerance in the preset means ±1
         let mut loose = m.clone();
         loose.audio.tolerance_lu = None;
         assert_eq!(
@@ -4391,7 +4212,6 @@ mod tests {
         );
         assert!(!lean_is_even(&scenes));
 
-        // most of the film quiet on the right is the mix leaning, said once
         let whole = with(
             vec![
                 stretch(1, 0.0, 200.0, -40.0, 12.0),
@@ -4472,7 +4292,6 @@ mod tests {
             }),
             vec![Severity::Warn]
         );
-        // a quiet centre with quiet fronts is a sparse film, not a routing bug
         assert!(
             with(|a| {
                 if let Some(s) = a.channels.surround.as_mut() {
@@ -4525,7 +4344,6 @@ mod tests {
     fn dropout_rules() {
         let mut a = stereo_analysis();
         a.dropouts.events = vec![
-            // head and tail are the film starting and ending
             event(0.0, 0.5, DropoutKind::DigitalSilence, 0.0),
             event(0.9, 1.2, DropoutKind::LevelDrop, 45.0),
             event(599.5, 600.0, DropoutKind::DigitalSilence, f64::INFINITY),
@@ -4707,7 +4525,6 @@ mod tests {
             "{}",
             fade.detail
         );
-        // without any sound analysed, black is never called a gap
         let out = evaluate(&master_facts(), &master(), None, Some(&p));
         assert!(
             severities(&out, CheckId::BlackFrames)
@@ -4746,7 +4563,6 @@ mod tests {
                 .contains("longest 5.0 s")
         );
 
-        // a freeze that is really black is left to the black rule
         let both = picture(
             vec![TimeRange::new(119.0, 126.0)],
             vec![TimeRange::new(120.0, 125.0)],
@@ -4826,7 +4642,6 @@ mod tests {
             ]
         );
     }
-    // the checks added for bitrate, colour, levels, interlace and timing
 
     fn checks(findings: &[Finding], check: CheckId) -> Vec<&Finding> {
         findings.iter().filter(|f| f.check == check).collect()
@@ -4930,7 +4745,6 @@ mod tests {
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].severity, Severity::Fail);
         assert!(h[0].detail.contains("PQ"));
-        // the Rec.2020 note would be noise next to the HDR failure
         assert!(checks(&f, CheckId::ColorTags).is_empty(), "{f:#?}");
     }
 
@@ -5044,7 +4858,6 @@ mod tests {
             } else {
                 vec![]
             },
-            // the dark shot and the bright one are different stretches
             below_ranges: if below > 0.0 {
                 vec![TimeRange::new(40.0, 41.0)]
             } else {
@@ -5085,7 +4898,6 @@ mod tests {
         let l = checks(&f, CheckId::VideoLevels);
         assert_eq!(l.len(), 1);
         assert!(l[0].title.contains("full range"));
-        // a file that says full range is meant to use it
         let mut v = video("prores", 25, 1);
         v.color_range = Some("pc".into());
         let f = evaluate(&facts(Some(v), vec![]), &master(), None, Some(&p));
@@ -5211,7 +5023,6 @@ mod tests {
     #[test]
     fn quiet_corners_of_a_5_1_mix_are_not_problems() {
         let mut a = surround_analysis();
-        // lfe (3) and left surround (4) silent in places, lfe silent throughout
         a.channels.silent_channels = vec![3];
         a.channels.silent_ranges = vec![
             SilentRange {
@@ -5410,7 +5221,6 @@ mod tests {
         }
         let out = run_audio(&f, &master(), &stereo_analysis());
         let o = of(&out, CheckId::Orientation);
-        // stored 1920x1080 and turned: shown as a vertical picture
         assert_eq!(o.len(), 2, "{o:?}");
         assert!(
             o.iter()
@@ -5527,7 +5337,6 @@ mod tests {
         let out = picture_only(&master_facts(), &master(), &p);
         assert_eq!(severities(&out, CheckId::Damage), vec![Severity::Fail]);
 
-        // a bad stretch of sound is its own card, not damaged frames
         let mut p = with_motion(motion_stats());
         p.damage.sound_errors = 1;
         p.damage.sound_at = vec![42.0];
@@ -5549,7 +5358,6 @@ mod tests {
         m.stray_count = 20;
         let out = picture_only(&master_facts(), &master(), &with_motion(m.clone()));
         assert_eq!(severities(&out, CheckId::StrayFrames), vec![Severity::Info]);
-        // one in the first second is a leader, not the edit
         m.stray_frames = vec![0.5];
         m.stray_count = 1;
         let out = picture_only(&master_facts(), &master(), &with_motion(m));
@@ -5567,11 +5375,9 @@ mod tests {
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].severity, Severity::Warn);
         assert!(s[0].detail.contains("1 in every 5"), "{}", s[0].detail);
-        // half the frames: animation on twos
         m.repeated_frames = 5_000;
         let out = picture_only(&master_facts(), &master(), &with_motion(m.clone()));
         assert_eq!(severities(&out, CheckId::Stutter), vec![Severity::Info]);
-        // a held frame here and there is nothing
         m.repeated_frames = 50;
         let out = picture_only(&master_facts(), &master(), &with_motion(m));
         assert!(of(&out, CheckId::Stutter).is_empty());
@@ -5732,7 +5538,6 @@ mod tests {
         assert_eq!(severities(&out, CheckId::TestTone), vec![Severity::Warn]);
         let out = run_audio(&master_facts(), &master(), &a);
         assert_eq!(severities(&out, CheckId::TestTone), vec![Severity::Info]);
-        // a 1 kHz tone mid-film is the film's business
         a.signals.tone = vec![TimeRange::new(300.0, 303.0)];
         assert!(
             of(
@@ -5741,7 +5546,6 @@ mod tests {
             )
             .is_empty()
         );
-        // and a soundtrack that's tone all the way through is a test file
         a.signals.tone = vec![TimeRange::new(0.0, a.duration)];
         assert!(
             of(
@@ -5763,7 +5567,6 @@ mod tests {
         assert_eq!(l[0].severity, Severity::Warn);
         assert_eq!(l[0].title, "Loudness couldn't be measured");
 
-        // the same layout with nothing in it really is silent
         for c in &mut a.channels.per_channel {
             c.peak_dbfs = -90.0;
         }
@@ -5880,7 +5683,6 @@ mod tests {
         assert_eq!(r[0].severity, Severity::Fail);
         assert!(r[0].detail.contains("804x1920"), "{}", r[0].detail);
 
-        // stored upright and turned back to landscape is plain HD
         if let Some(v) = f.video.as_mut() {
             (v.width, v.height) = (1080, 1920);
         }
@@ -5904,7 +5706,6 @@ mod tests {
 
     #[test]
     fn black_at_the_end_of_the_picture_is_tail_black() {
-        // the sound runs 20 s past the picture, so the container is longer
         let mut f = master_facts();
         f.duration = DURATION + 20.0;
         let p = picture(vec![TimeRange::new(DURATION - 5.0, DURATION)], vec![]);
@@ -5937,7 +5738,6 @@ mod tests {
         assert_eq!(c.len(), 1, "{c:#?}");
         assert_eq!(c[0].title, "Out of phase in places");
         assert_eq!(c[0].ranges, vec![TimeRange::new(100.0, 110.0)]);
-        // the whole film inverted says so once
         if let Some(s) = a.channels.stereo.as_mut() {
             s.kind = StereoKind::PhaseInverted;
             s.correlation = -0.99;
@@ -5976,7 +5776,6 @@ mod tests {
         let out = run_audio(&f, &screener(), &stereo_analysis());
         assert_eq!(severities(&out, CheckId::Subtitles), vec![Severity::Info]);
 
-        // captions inside the picture count too
         let mut f = screener_facts();
         if let Some(v) = f.video.as_mut() {
             v.closed_captions = true;
@@ -6007,7 +5806,6 @@ mod tests {
         assert_eq!(i.len(), 1);
         assert_eq!(i[0].title, PROGRESSIVE_LABEL_TITLE);
         assert_eq!(i[0].severity, Severity::Warn);
-        // real interlacing, or no look at the frames, is still a fail
         p.interlace = Some(crate::picture::FieldStats {
             tff: 600,
             bff: 0,
@@ -6033,10 +5831,8 @@ mod tests {
             "{}",
             l[0].detail
         );
-        // a lab master may want one
         let out = run_audio(&master_facts(), &master(), &a);
         assert_eq!(severities(&out, CheckId::Leader), vec![Severity::Info]);
-        // a beep in the middle of the film is the film's business
         a.signals.pops = vec![TimeRange::new(300.0, 300.04)];
         assert!(
             of(
@@ -6046,7 +5842,6 @@ mod tests {
             .is_empty()
         );
 
-        // a still card with digital silence under it
         let mut a = stereo_analysis();
         a.dropouts.events = vec![event(0.0, 5.0, DropoutKind::DigitalSilence, 0.0)];
         let mut p = picture(vec![], vec![TimeRange::new(0.0, 5.0)]);
@@ -6055,7 +5850,6 @@ mod tests {
         let l = of(&out, CheckId::Leader);
         assert_eq!(l.len(), 1, "{out:#?}");
         assert!(l[0].detail.contains("still card"), "{}", l[0].detail);
-        // with sound under it, it's a held opening shot
         a.dropouts.events.clear();
         let out = evaluate(&screener_facts(), &screener(), Some(&a), Some(&p));
         assert!(of(&out, CheckId::Leader).is_empty());
@@ -6063,7 +5857,6 @@ mod tests {
 
     #[test]
     fn a_shifted_sound_track_is_one_card_not_two() {
-        // the same length as the picture, half a second late
         let mut f = master_facts();
         if let Some(v) = f.video.as_mut() {
             v.start_time = Some(0.0);
