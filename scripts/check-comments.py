@@ -172,17 +172,24 @@ def comment_tokens(path, source):
 
 def count_comments(path, source):
     lines = set()
+    licence_end = 0
     for pos, text in comment_tokens(path, source):
         line = source.count("\n", 0, pos) + 1
         last_line = line + text.count("\n")
+        standalone = not source[source.rfind("\n", 0, pos) + 1:pos].strip()
         body = re.sub(r"^(?:/{2,3}[!]?|/\*+!?|<!--|#)\s*", "", text)
         body = re.sub(r"(?:\*/|-->)$", "", body).strip()
         head = body.split("\n", 1)[0].lstrip("* ").rstrip()
-        if line <= 5 and GENERATED.match(head):
+        if standalone and line <= 5 and GENERATED.match(head):
             return 0
         if pos == 0 and text.startswith("#!"):
             continue
-        if line <= 5 and LICENCE.match(head):
+        if standalone and line <= 5 and LICENCE.match(head):
+            if not head.startswith("SPDX-"):
+                licence_end = last_line
+            continue
+        if licence_end and standalone and line == licence_end + 1 and text.startswith(("//", "#")):
+            licence_end = last_line
             continue
         if DIRECTIVE.match(head):
             line += 1
