@@ -372,14 +372,18 @@ async function runCheck(path, dropped = 1) {
   }
 }
 
+async function replan() {
+  const o = await api.replan(state.preset, state.output);
+  state.outcome.fixes = o.fixes;
+  state.outcome.fix_output = o.fix_output;
+}
+
 // Settings can change while a check or fix runs; the plan that came back
 // was made with the old ones
 async function replanIfChanged(asked) {
   if (JSON.stringify(state.output) === asked || !state.outcome) return;
   try {
-    const o = await api.replan(state.preset, state.output);
-    state.outcome.fixes = o.fixes;
-    state.outcome.fix_output = o.fix_output;
+    await replan();
   } catch {
     // the old plan still shows; the fix sheet asks again when it opens
   }
@@ -442,6 +446,17 @@ function friendlyError(err, context = "check") {
   );
 }
 
+function fillSelect(select, items, chosen) {
+  select.replaceChildren();
+  for (const { id, name } of items) {
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = name;
+    opt.selected = id === chosen;
+    select.append(opt);
+  }
+}
+
 function renderResult() {
   const o = state.outcome;
   const r = o.report;
@@ -454,31 +469,9 @@ function renderResult() {
   void stamp.offsetWidth;
   stamp.style.animation = "";
   $("#verdict-file").textContent = baseName(r.file.path);
-  const sw = $("#verdict-preset");
-  sw.replaceChildren();
-  for (const p of state.presets) {
-    const opt = document.createElement("option");
-    opt.value = p.id;
-    opt.textContent = p.name;
-    opt.selected = p.id === r.preset.id;
-    sw.append(opt);
-  }
-  if (!state.presets.some((p) => p.id === r.preset.id)) {
-    const opt = document.createElement("option");
-    opt.value = r.preset.id;
-    opt.textContent = r.preset.name;
-    opt.selected = true;
-    sw.append(opt);
-  }
-  const ed = $("#verdict-editor");
-  ed.replaceChildren();
-  for (const e of EDITORS) {
-    const opt = document.createElement("option");
-    opt.value = e.id;
-    opt.textContent = e.name;
-    opt.selected = e.id === state.editor;
-    ed.append(opt);
-  }
+  const known = state.presets.some((p) => p.id === r.preset.id);
+  fillSelect($("#verdict-preset"), known ? state.presets : [...state.presets, r.preset], r.preset.id);
+  fillSelect($("#verdict-editor"), EDITORS, state.editor);
   const fixable = fixableFindings();
   $("#verdict-line").textContent = copy.line;
   let sub = copy.sub;
@@ -1086,9 +1079,7 @@ async function chooseFolder(sheet) {
     return;
   }
   try {
-    const o = await api.replan(state.preset, state.output);
-    state.outcome.fixes = o.fixes;
-    state.outcome.fix_output = o.fix_output;
+    await replan();
   } catch (err) {
     alertBanner(friendlyError(err, "fix"));
   }
@@ -1254,9 +1245,7 @@ const settings = {
     localStorage.setItem("preflight.gpu", state.gpu ? "auto" : "off");
     if (state.outcome && $("#screen-result").hasAttribute("data-active")) {
       try {
-        const o = await api.replan(state.preset, state.output);
-        state.outcome.fixes = o.fixes;
-        state.outcome.fix_output = o.fix_output;
+        await replan();
         renderResult();
       } catch (err) {
         alertBanner(friendlyError(err, "fix"));
