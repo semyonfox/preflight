@@ -241,8 +241,8 @@ same PR so reviewers can see it. Run
 `python3 scripts/check-comments.py --update` after adding new files to
 Git, then `python3 scripts/check-comments.py` to verify the counts.
 
-The app needs the Tauri prerequisites (on Linux, webkit2gtk-4.1) and the
-Tauri CLI:
+The app needs Rust 1.94+, which its Tauri version asks for, the Tauri
+prerequisites (on Linux, webkit2gtk-4.1) and the Tauri CLI:
 
 ```
 cargo install tauri-cli --version '^2' --locked
