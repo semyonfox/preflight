@@ -17,7 +17,7 @@
   "crates/preflight-core/src/audio/dropouts.rs": 43,
   "crates/preflight-core/src/audio/hum.rs": 15,
   "crates/preflight-core/src/audio/loudness.rs": 29,
-  "crates/preflight-core/src/audio/mod.rs": 9,
+  "crates/preflight-core/src/audio/mod.rs": 8,
   "crates/preflight-core/src/audio/signals.rs": 11,
   "crates/preflight-core/src/decode.rs": 7,
   "crates/preflight-core/src/error.rs": 3,

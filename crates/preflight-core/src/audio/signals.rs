@@ -26,7 +26,6 @@ const POP_KEEP: usize = 20;
 pub struct SignalsResult {
     pub dc_offset: Vec<f64>,
     pub tone: Vec<TimeRange>,
-    #[serde(default)]
     pub pops: Vec<TimeRange>,
 }
 

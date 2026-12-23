@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
     /// kebab-case, what --preset takes, e.g. "galway-fleadh"
@@ -19,7 +19,7 @@ pub struct Preset {
     pub audio: AudioSpec,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct VideoSpec {
     /// ffprobe codec_name values the spec prefers, e.g. ["prores"]
@@ -37,7 +37,7 @@ pub struct VideoSpec {
     pub cinema_container: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AudioSpec {
     pub target_lufs: Option<f64>,

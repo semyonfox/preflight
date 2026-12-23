@@ -36,7 +36,6 @@ pub struct AudioAnalysis {
     pub roles: Vec<ChannelRole>,
     /// where the first sample sits on the file's clock, the one every
     /// timecode is shown in. 0 until the pipeline shifts it there
-    #[serde(default)]
     pub start: Seconds,
     pub duration: Seconds,
     pub clipping: ClippingResult,
@@ -86,23 +85,6 @@ impl AudioAnalysis {
     pub fn end(&self) -> Seconds {
         self.start + self.duration
     }
-}
-
-/// finish the reader so an ffmpeg failure surfaces as an error instead of a short film
-pub fn analyse(
-    reader: impl FrameSource,
-    audio_index: usize,
-    roles: &[ChannelRole],
-    lossy: bool,
-) -> Result<AudioAnalysis> {
-    analyse_with(
-        reader,
-        audio_index,
-        roles,
-        lossy,
-        &mut |_| {},
-        &AtomicBool::new(false),
-    )
 }
 
 /// ADR-0002
