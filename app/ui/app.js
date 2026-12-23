@@ -543,7 +543,6 @@ function renderFindings(fixable = fixableFindings()) {
   const r = state.outcome.report;
   const box = $("#findings");
   box.replaceChildren();
-  const fps = r.file.video ? r.file.video.frame_rate : null;
   const editor = EDITORS.find((e) => e.id === state.editor) || EDITORS[0];
   let delay = 0;
 
@@ -577,24 +576,26 @@ function renderFindings(fixable = fixableFindings()) {
       node.querySelector(".finding-fixable").hidden = !fixable.has(f);
 
       const times = node.querySelector(".finding-times");
-      const tcButton = (range) => {
+      const labels = state.outcome.timecodes.findings[r.findings.indexOf(f)];
+      const moments = f.ranges.map((range, i) => ({ start: range.start, label: labels[i] }));
+      const tcButton = ({ start, label }) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "tc";
-        b.textContent = timecode(range.start, fps);
+        b.textContent = label;
         b.title = "See and hear this moment";
-        b.addEventListener("click", () => peek(range.start, fps));
+        b.addEventListener("click", () => peek(start, label));
         return b;
       };
-      const shown = f.ranges.slice(0, 8);
-      for (const range of shown) times.append(tcButton(range));
-      if (f.ranges.length > shown.length) {
+      const shown = moments.slice(0, 8);
+      for (const m of shown) times.append(tcButton(m));
+      if (moments.length > shown.length) {
         const more = document.createElement("button");
         more.type = "button";
         more.className = "tc more";
-        more.textContent = `+${f.ranges.length - shown.length} more`;
+        more.textContent = `+${moments.length - shown.length} more`;
         more.addEventListener("click", () => {
-          more.replaceWith(...f.ranges.slice(shown.length).map(tcButton));
+          more.replaceWith(...moments.slice(shown.length).map(tcButton));
         });
         times.append(more);
       }
@@ -640,48 +641,20 @@ function guideSteps(finding) {
   return g[state.editor] || g.other || [];
 }
 
-function dropFrames(fps) {
-  if (!fps || fps.den !== 1001) return 0;
-  return fps.num === 30000 ? 2 : fps.num === 60000 ? 4 : 0;
-}
-
-function timecode(seconds, fps) {
-  const t = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
-  const pad = (n, w = 2) => String(n).padStart(w, "0");
-  const exact = fps && fps.den > 0 && fps.num > 0 ? fps.num / fps.den : 0;
-  if (exact >= 1 && Math.abs(Math.round(exact) / exact - 1) < 0.01) {
-    const nominal = Math.round(exact);
-    let frame = Math.round(t * exact);
-    const drop = dropFrames(fps);
-    if (drop) {
-      const perTen = 600 * nominal - 9 * drop;
-      const perMinute = 60 * nominal - drop;
-      const rest = frame % perTen;
-      frame += 9 * drop * Math.floor(frame / perTen);
-      if (rest > drop) frame += drop * Math.floor((rest - drop) / perMinute);
-    }
-    const s = Math.floor(frame / nominal);
-    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}${drop ? ";" : ":"}${pad(frame % nominal)}`;
-  }
-  const ms = Math.round(t * 1000);
-  const s = Math.floor(ms / 1000);
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}.${pad(ms % 1000, 3)}`;
-}
-
 // a reply only lands if it's for the moment on screen now
 let peekSeq = 0;
 
-async function peek(seconds, fps) {
+async function peek(seconds, label) {
   const ticket = ++peekSeq;
   const dlg = $("#peek");
   const current = () => ticket === peekSeq && dlg.open;
   const img = $("#peek-img");
   const audio = $("#peek-audio");
-  img.alt = `The frame at ${timecode(seconds, fps)}`;
+  img.alt = `The frame at ${label}`;
   img.removeAttribute("src");
   audio.removeAttribute("src");
   $("#peek-loading").textContent = "Grabbing the frame…";
-  $("#peek-tc").textContent = timecode(seconds, fps);
+  $("#peek-tc").textContent = label;
   // matches preview::AUDIO_LEAD on the rust side
   $("#peek-note").textContent =
     seconds >= 2 ? "The sound starts two seconds before the moment we flagged." : "The sound starts at the beginning of the film.";
@@ -712,13 +685,12 @@ async function peek(seconds, fps) {
 }
 
 function renderSpec() {
-  const r = state.outcome.report;
+  const { report: r, timecodes } = state.outcome;
   const f = r.file;
   const v = f.video;
-  const fps = v ? v.frame_rate : null;
   const rows = [
     ["File", baseName(f.path)],
-    ["Length", timecode(f.duration, fps)],
+    ["Length", timecodes.length],
     ["Size", fileSize(f.size_bytes)],
     ["Container", containerName(f)],
   ];
@@ -730,7 +702,7 @@ function renderSpec() {
       ["Bitrate", v.bit_rate ? (v.bit_rate / 1e6).toFixed(1) + " Mb/s" : "not stated"],
       ["Colour", colourName(v)],
       ["Scan", v.field_order || "unknown"],
-      ["Timecodes", dropFrames(v.frame_rate) ? "from 00:00:00;00, drop-frame" : "from 00:00:00:00"],
+      ["Timecodes", timecodes.count],
     );
     if (v.closed_captions) rows.push(["Captions", "inside the picture stream"]);
   } else {

@@ -17,4 +17,5 @@ frame numbers. Display those frames at the nominal rate. At 29.97 or
 drift away from elapsed time. Use milliseconds where the frame rate is too
 far from a whole number for a frame-based clock to read sensibly. Keep the
 desktop and saved report aligned because an editor uses the timecode to find
-the same frame in either.
+the same frame in either. Rust makes every label and the desktop shows it as
+it comes, so there is one copy of the arithmetic.

@@ -20,7 +20,7 @@ use preflight_core::preview;
 use preflight_core::report::Report;
 use preflight_core::runs::{Completion, Runs};
 use preflight_core::tools::Tools;
-use preflight_core::types::{CheckId, Finding};
+use preflight_core::types::{CheckId, Finding, timecode, timecode_count};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
@@ -163,6 +163,31 @@ struct Outcome {
     fixes: Vec<FixOption>,
     fix_output: String,
     guides: BTreeMap<CheckId, &'static Guide>,
+    timecodes: Timecodes,
+}
+
+/// the window shows these as they are, so they match the saved report
+#[derive(Serialize)]
+struct Timecodes {
+    length: String,
+    count: Option<&'static str>,
+    /// where each range starts, for each finding in the report's order
+    findings: Vec<Vec<String>>,
+}
+
+impl Timecodes {
+    fn of(report: &Report) -> Self {
+        let fps = report.fps();
+        Self {
+            length: timecode(report.file.duration, fps),
+            count: fps.map(timecode_count),
+            findings: report
+                .findings
+                .iter()
+                .map(|f| f.ranges.iter().map(|r| timecode(r.start, fps)).collect())
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -235,6 +260,7 @@ fn outcome(report: Report, preset: &Preset, output: &Output) -> Outcome {
         .filter_map(|f| guides::guide(f.check).map(|g| (f.check, g)))
         .collect();
     Outcome {
+        timecodes: Timecodes::of(&report),
         report,
         fixes,
         fix_output,

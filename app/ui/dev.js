@@ -151,6 +151,18 @@
     { id: "fast-start", title: "Let it play straight away online", description: "Moves the file's index to the front. Takes seconds, and picture and sound are copied exactly.", slow: false, checks: ["fast-start"], recommended: false, any: true },
   ];
 
+  // the range starts used above, at 25 fps
+  const AT = {
+    0: "00:00:00:00",
+    130: "00:02:10:00",
+    252.3: "00:04:12:08",
+    300.08: "00:05:00:02",
+    302: "00:05:02:00",
+    464.2: "00:07:44:05",
+    488.9: "00:08:08:23",
+    597.6: "00:09:57:15",
+  };
+
   // like fix::options_for: a fix is offered when its finding is there, and
   // covers only the warnings and failures it takes care of
   function offered(list, output) {
@@ -246,6 +258,11 @@
       fixes: offered(list, output),
       fix_output: fixOutput(output),
       guides: GUIDES,
+      timecodes: {
+        length: "00:10:00:00",
+        count: "from 00:00:00:00",
+        findings: list.map((f) => f.ranges.map((r) => AT[r.start])),
+      },
     };
   }
 
