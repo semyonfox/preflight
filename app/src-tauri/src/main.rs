@@ -5,9 +5,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -133,7 +132,7 @@ fn recall(state: &AppState, path: &Path) -> Option<(Report, Vec<Finding>)> {
 }
 
 fn show(state: &AppState, key: Option<FilmKey>, report: &Report) -> CmdResult<()> {
-    *state.last.lock().map_err(err)? = Some(Shown {
+    *state.last.lock()? = Some(Shown {
         key,
         report: report.clone(),
     });
@@ -143,11 +142,10 @@ fn show(state: &AppState, key: Option<FilmKey>, report: &Report) -> CmdResult<()
 fn shown(state: &AppState) -> CmdResult<Report> {
     state
         .last
-        .lock()
-        .map_err(err)?
+        .lock()?
         .as_ref()
         .map(|s| s.report.clone())
-        .ok_or_else(|| "nothing has been checked yet".to_string())
+        .ok_or_else(|| "nothing has been checked yet".to_string().into())
 }
 
 #[derive(Serialize)]
@@ -210,10 +208,62 @@ struct FirstLookEvent {
     findings: Vec<Finding>,
 }
 
-type CmdResult<T> = Result<T, String>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ErrorCode {
+    Cancelled,
+    Failed,
+}
 
-fn err(e: impl std::fmt::Display) -> String {
-    e.to_string()
+/// what a command rejects with. the window acts on `code`, and `message`
+/// is only for showing
+#[derive(Debug, Serialize)]
+struct CommandError {
+    code: ErrorCode,
+    message: String,
+}
+
+type CmdResult<T> = Result<T, CommandError>;
+
+impl From<preflight_core::Error> for CommandError {
+    fn from(e: preflight_core::Error) -> Self {
+        Self {
+            code: match e {
+                preflight_core::Error::Cancelled => ErrorCode::Cancelled,
+                _ => ErrorCode::Failed,
+            },
+            message: e.to_string(),
+        }
+    }
+}
+
+// one source at a time rather than anything that displays, so a cancel
+// can't be flattened to its text on the way
+impl From<String> for CommandError {
+    fn from(message: String) -> Self {
+        Self {
+            code: ErrorCode::Failed,
+            message,
+        }
+    }
+}
+
+impl<T> From<PoisonError<T>> for CommandError {
+    fn from(e: PoisonError<T>) -> Self {
+        e.to_string().into()
+    }
+}
+
+impl From<tauri::Error> for CommandError {
+    fn from(e: tauri::Error) -> Self {
+        e.to_string().into()
+    }
+}
+
+impl From<tauri_plugin_opener::Error> for CommandError {
+    fn from(e: tauri_plugin_opener::Error) -> Self {
+        e.to_string().into()
+    }
 }
 
 fn runs(state: &AppState) -> std::sync::MutexGuard<'_, Runs> {
@@ -271,7 +321,7 @@ fn outcome(report: Report, preset: &Preset, output: &Output) -> Outcome {
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> CmdResult<T> + Send + 'static,
 ) -> CmdResult<T> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
+    tauri::async_runtime::spawn_blocking(f).await?
 }
 
 #[tauri::command]
@@ -299,7 +349,7 @@ async fn check(
     let output = output.unwrap_or_default();
     // counted before the flag is taken, so closing the window sees the run
     let _busy = Busy::start(&state.busy);
-    let cancel = runs(&state).begin(attempt).map_err(err)?;
+    let cancel = runs(&state).begin(attempt)?;
     // taken before the read, so the measurements and the key describe the
     // same file
     let key = FilmKey::of(&path);
@@ -307,15 +357,15 @@ async fn check(
     let measured = cached.is_none();
     let result = async {
         if let Some((known, carried)) = cached {
-            let preset = preset::load(&preset).map_err(err)?;
+            let preset = preset::load(&preset)?;
             let mut report = pipeline::judge(known.into(), &preset);
             fix::restore_carried(&mut report, &carried);
             return Ok(outcome(report, &preset, &output));
         }
         let progress = emitter(&app, attempt);
         blocking(move || {
-            let tools = Tools::locate().map_err(err)?;
-            let preset = preset::load(&preset).map_err(err)?;
+            let tools = Tools::locate()?;
+            let preset = preset::load(&preset)?;
             let opts = pipeline::Options {
                 gpu: gpu.unwrap_or(true),
                 ..pipeline::Options::new(&preset)
@@ -323,8 +373,7 @@ async fn check(
             let first_look = |findings| {
                 let _ = app.emit("first-look", FirstLookEvent { attempt, findings });
             };
-            let m = pipeline::measure(&tools, &path, &opts, &progress, &first_look, &cancel)
-                .map_err(err)?;
+            let m = pipeline::measure(&tools, &path, &opts, &progress, &first_look, &cancel)?;
             Ok(outcome(pipeline::judge(m, &preset), &preset, &output))
         })
         .await
@@ -332,7 +381,7 @@ async fn check(
     .await;
     let mut runs = runs(&state);
     if runs.finish(attempt) != Completion::Current {
-        return Err(preflight_core::Error::Cancelled.to_string());
+        return Err(preflight_core::Error::Cancelled.into());
     }
     let result = result?;
     if measured {
@@ -346,7 +395,7 @@ async fn check(
 async fn replan(state: State<'_, AppState>, preset: String, output: Output) -> CmdResult<Outcome> {
     let report = shown(&state)?;
     blocking(move || {
-        let preset = preset::load(&preset).map_err(err)?;
+        let preset = preset::load(&preset)?;
         Ok(outcome(report, &preset, &output))
     })
     .await
@@ -369,7 +418,7 @@ async fn fix(
         ..output.unwrap_or_default()
     };
     let _busy = Busy::start(&state.busy);
-    let cancel = runs(&state).begin(attempt).map_err(err)?;
+    let cancel = runs(&state).begin(attempt)?;
     // a sample encode would only slow the real one down
     stop_estimate(&state);
     let progress = emitter(&app, attempt);
@@ -380,13 +429,12 @@ async fn fix(
         let source = app
             .state::<AppState>()
             .last
-            .lock()
-            .map_err(err)?
+            .lock()?
             .clone()
             .filter(|s| s.report.file.path == path && s.key.is_some() && s.key == now)
             .map(|s| s.report);
-        let tools = Tools::locate().map_err(err)?;
-        let preset = preset::load(&preset).map_err(err)?;
+        let tools = Tools::locate()?;
+        let preset = preset::load(&preset)?;
         // the fix plan needs the measurements, so re-check if the window
         // somehow lost the report it showed
         let report = match source {
@@ -400,14 +448,12 @@ async fn fix(
                 },
                 &progress,
                 &cancel,
-            )
-            .map_err(err)?,
+            )?,
         };
         let out = fix::copy_path(&report, &preset, &fixes, &output);
         let fixed = fix::apply_with(
             &tools, &report, &preset, &fixes, &out, &output, &progress, &cancel,
-        )
-        .map_err(err)?;
+        )?;
         // apply moves to a fresh name if `out` got taken meanwhile
         Ok(FixDone {
             output: fixed.file.path.clone(),
@@ -418,7 +464,7 @@ async fn fix(
     let mut runs = runs(&state);
     // a copy already saved still belongs to this run if no newer one took over
     if runs.finish(attempt) == Completion::Superseded {
-        return Err(preflight_core::Error::Cancelled.to_string());
+        return Err(preflight_core::Error::Cancelled.into());
     }
     let done = done?;
     let key = FilmKey::of(&done.output);
@@ -447,8 +493,8 @@ fn cancel(state: State<'_, AppState>, attempt: u64) {
 #[tauri::command]
 async fn frame(path: PathBuf, seconds: f64) -> CmdResult<String> {
     blocking(move || {
-        let tools = Tools::locate().map_err(err)?;
-        let jpeg = preview::frame_jpeg(&tools, &path, seconds).map_err(err)?;
+        let tools = Tools::locate()?;
+        let jpeg = preview::frame_jpeg(&tools, &path, seconds)?;
         Ok(format!("data:image/jpeg;base64,{}", B64.encode(jpeg)))
     })
     .await
@@ -461,8 +507,8 @@ async fn snippet(state: State<'_, AppState>, path: PathBuf, seconds: f64) -> Cmd
         .and_then(|r| r.audio.as_ref().map(|a| a.audio_index))
         .unwrap_or(0);
     blocking(move || {
-        let tools = Tools::locate().map_err(err)?;
-        let wav = preview::audio_wav(&tools, &path, audio_index, seconds).map_err(err)?;
+        let tools = Tools::locate()?;
+        let wav = preview::audio_wav(&tools, &path, audio_index, seconds)?;
         Ok(format!("data:audio/wav;base64,{}", B64.encode(wav)))
     })
     .await
@@ -485,7 +531,7 @@ async fn size_check(
 ) -> CmdResult<SizeCheck> {
     let report = shown(&state)?;
     blocking(move || {
-        let preset = preset::load(&preset).map_err(err)?;
+        let preset = preset::load(&preset)?;
         let bytes = fix::estimated_size(&report, &preset, &fixes, &output);
         let sound = fix::sound_written(&report, &preset, &fixes, &output);
         let folder = output
@@ -511,13 +557,15 @@ async fn estimate(
     let cancel = next_estimate(&state);
     let _busy = Busy::start(&state.busy);
     blocking(move || {
-        let tools = Tools::locate().map_err(err)?;
-        let preset = preset::load(&preset).map_err(err)?;
+        let tools = Tools::locate()?;
+        let preset = preset::load(&preset)?;
         let output = Output {
             cpu_only: !gpu.unwrap_or(true),
             ..output
         };
-        fix::estimate(&tools, &report, &preset, &fixes, &output, &cancel).map_err(err)
+        Ok(fix::estimate(
+            &tools, &report, &preset, &fixes, &output, &cancel,
+        )?)
     })
     .await
 }
@@ -529,7 +577,7 @@ fn stop_estimating(state: State<'_, AppState>) {
 
 #[tauri::command]
 async fn reveal(path: PathBuf) -> CmdResult<()> {
-    blocking(move || tauri_plugin_opener::reveal_item_in_dir(&path).map_err(err)).await
+    blocking(move || Ok(tauri_plugin_opener::reveal_item_in_dir(&path)?)).await
 }
 
 #[tauri::command]
@@ -544,7 +592,7 @@ async fn save_report(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Pa
             Ok(()) => Ok(beside),
             Err(first) => {
                 let Some(dir) = documents else {
-                    return Err(format!("couldn't write next to the film: {first}"));
+                    return Err(format!("couldn't write next to the film: {first}").into());
                 };
                 let out = dir.join(&name);
                 std::fs::write(&out, &html).map_err(|e| {
@@ -741,6 +789,19 @@ mod tests {
         remember(&state, before, &report_for(&film));
         assert!(recall(&state, &film).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // app.js compares `code`, and nothing checks the two sides against each other
+    #[test]
+    fn the_window_can_tell_a_cancel_from_a_failure() {
+        let code = |e: preflight_core::Error| {
+            serde_json::to_value(CommandError::from(e)).expect("serialises")["code"].clone()
+        };
+        assert_eq!(code(preflight_core::Error::Cancelled), "cancelled");
+        assert_eq!(
+            code(preflight_core::Error::Fix("cancelled".into())),
+            "failed"
+        );
     }
 
     #[test]

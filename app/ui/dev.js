@@ -311,13 +311,16 @@
     for (const fn of listeners) fn(p);
   }
 
+  // the shape of CommandError in main.rs
+  const CANCELLED = { code: "cancelled", message: "stopped" };
+
   function claim(attempt) {
-    if (attempt <= latest) throw new Error("cancelled");
+    if (attempt <= latest) throw CANCELLED;
     latest = attempt;
     for (const id of cancelled) {
       if (id < latest) cancelled.delete(id);
     }
-    if (cancelled.has(attempt)) throw new Error("cancelled");
+    if (cancelled.has(attempt)) throw CANCELLED;
   }
 
   function stopped(attempt) {
@@ -331,7 +334,7 @@
       const timer = setInterval(() => {
         if (stopped(attempt)) {
           clearInterval(timer);
-          reject(new Error("cancelled"));
+          reject(CANCELLED);
           return;
         }
         f += 0.08;

@@ -386,7 +386,7 @@ async function replanIfChanged(asked) {
 }
 
 function isCancel(err) {
-  return String(err && err.message ? err.message : err).trim().toLowerCase() === "cancelled";
+  return err?.code === "cancelled";
 }
 
 // the same write failure needs different advice for a copy and a report
