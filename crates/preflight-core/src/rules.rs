@@ -86,7 +86,7 @@ pub fn evaluate(
 
     // the stream the analysis ran on, or the first one when there's none
     let stream = audio
-        .and_then(|a| facts.audio.iter().find(|s| s.audio_index == a.audio_index))
+        .and_then(|a| facts.audio_track(a.audio_index))
         .or(facts.audio.first());
     match stream {
         None => out.push(finding(
@@ -228,6 +228,10 @@ fn fmt_duration(s: Seconds) -> String {
     }
 }
 
+fn frame_seconds(fps: Option<FrameRate>) -> Seconds {
+    fps.map_or(0.04, |f| 1.0 / f.as_f64().max(1.0))
+}
+
 fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
@@ -240,16 +244,16 @@ fn fmt_range(r: &TimeRange, fps: Option<FrameRate>) -> String {
     format!("{}–{}", timecode(r.start, fps), timecode(r.end, fps))
 }
 
-fn list_ranges(ranges: &[TimeRange], fps: Option<FrameRate>) -> String {
-    let mut s: Vec<String> = ranges
-        .iter()
-        .take(MAX_LISTED)
-        .map(|r| fmt_range(r, fps))
-        .collect();
-    if ranges.len() > MAX_LISTED {
-        s.push(format!("and {} more", ranges.len() - MAX_LISTED));
+fn list_first<T>(items: &[T], show: impl Fn(&T) -> String) -> String {
+    let mut s: Vec<String> = items.iter().take(MAX_LISTED).map(show).collect();
+    if items.len() > MAX_LISTED {
+        s.push(format!("and {} more", items.len() - MAX_LISTED));
     }
     s.join(", ")
+}
+
+fn list_ranges(ranges: &[TimeRange], fps: Option<FrameRate>) -> String {
+    list_first(ranges, |r| fmt_range(r, fps))
 }
 
 fn channel_label(roles: &[ChannelRole], channel: usize) -> String {
@@ -767,14 +771,14 @@ fn channel_layout(
             .collect::<Option<Vec<u16>>>()
             .is_none_or(|counts| counts.contains(&stream.channels));
         let tag = stream.layout.as_deref().filter(|t| !is_untagged(Some(t)));
-        match tag {
-            None if !count_fits => out.push(finding(
+        let channels = plural(usize::from(stream.channels), "channel", "channels");
+        let not_accepted = |delivered: String| {
+            finding(
                 CheckId::ChannelLayout,
                 Severity::Fail,
                 "Audio layout not accepted",
                 format!(
-                    "{} with no layout tag, assumed to be {order}. {} accepts {}.",
-                    plural(usize::from(stream.channels), "channel", "channels"),
+                    "{delivered}. {} accepts {}.",
                     preset.name,
                     or_list(accepted)
                 ),
@@ -785,15 +789,17 @@ fn channel_layout(
                     or_list(accepted)
                 )),
                 vec![],
-            )),
+            )
+        };
+        match tag {
+            None if !count_fits => out.push(not_accepted(format!(
+                "{channels} with no layout tag, assumed to be {order}"
+            ))),
             None => out.push(finding(
                 CheckId::ChannelLayout,
                 Severity::Warn,
                 "Audio layout untagged",
-                format!(
-                    "{} with no layout tag, assumed to be {order}.",
-                    plural(usize::from(stream.channels), "channel", "channels")
-                ),
+                format!("{channels} with no layout tag, assumed to be {order}."),
                 "Without a tag the festival's tools guess the speaker order, and a wrong guess \
                  puts dialogue in the wrong speaker.",
                 Some(
@@ -804,24 +810,9 @@ fn channel_layout(
                 ),
                 vec![],
             )),
-            Some(tag) if !listed(accepted, tag) => out.push(finding(
-                CheckId::ChannelLayout,
-                Severity::Fail,
-                "Audio layout not accepted",
-                format!(
-                    "Audio is {tag} ({}). {} accepts {}.",
-                    plural(usize::from(stream.channels), "channel", "channels"),
-                    preset.name,
-                    or_list(accepted)
-                ),
-                "A layout the festival doesn't list gets downmixed by their system or rejected.",
-                Some(format!(
-                    "Deliver {}: in Resolve set the main bus format in Fairlight and pick that \
-                     bus on the Deliver page. In Premiere use Export > Audio > Channels.",
-                    or_list(accepted)
-                )),
-                vec![],
-            )),
+            Some(tag) if !listed(accepted, tag) => {
+                out.push(not_accepted(format!("Audio is {tag} ({channels})")));
+            }
             Some(_) => {}
         }
     }
@@ -1235,7 +1226,7 @@ fn silent_channels(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Find
     for s in ch
         .silent_ranges
         .iter()
-        .filter(|s| matches!(role(s.channel), ChannelRole::Left | ChannelRole::Right))
+        .filter(|s| is_front_side(a, s.channel))
         .filter(|s| !faint_room_tone(s))
     {
         by_channel.entry(s.channel).or_default().push(s.range);
@@ -1361,6 +1352,13 @@ fn correlation(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>
 
 /// a dead side reads as the analyser's silence floor, a meaningless 90-odd
 /// dB lean, and the silent channel rule already reports it
+fn is_front_side(a: &AudioAnalysis, channel: usize) -> bool {
+    matches!(
+        a.roles.get(channel),
+        Some(ChannelRole::Left | ChannelRole::Right)
+    )
+}
+
 fn front_side_silent(a: &AudioAnalysis) -> bool {
     a.channels.stereo.as_ref().is_some_and(|s| {
         let silent = &a.channels.silent_channels;
@@ -1434,12 +1432,7 @@ fn front_faint_room_tone(a: &AudioAnalysis) -> Vec<&SilentRange> {
     a.channels
         .silent_ranges
         .iter()
-        .filter(|s| {
-            matches!(
-                a.roles.get(s.channel),
-                Some(ChannelRole::Left | ChannelRole::Right)
-            ) && faint_room_tone(s)
-        })
+        .filter(|s| is_front_side(a, s.channel) && faint_room_tone(s))
         .collect()
 }
 
@@ -1477,12 +1470,11 @@ pub(crate) fn one_sided_scenes(a: &AudioAnalysis) -> Vec<&OneSidedRange> {
 
 /// fix a lean only when it holds across the film. local one-sided scenes need a local fix
 pub(crate) fn lean_is_even(a: &AudioAnalysis) -> bool {
-    let dropouts = a.channels.silent_ranges.iter().any(|r| {
-        matches!(
-            a.roles.get(r.channel),
-            Some(ChannelRole::Left | ChannelRole::Right)
-        )
-    });
+    let dropouts = a
+        .channels
+        .silent_ranges
+        .iter()
+        .any(|r| is_front_side(a, r.channel));
     a.channels.stereo.is_some()
         && !front_side_silent(a)
         && !dropouts
@@ -1490,15 +1482,7 @@ pub(crate) fn lean_is_even(a: &AudioAnalysis) -> bool {
 }
 
 fn list_stretches(items: &[(TimeRange, String)], fps: Option<FrameRate>) -> String {
-    let mut s: Vec<String> = items
-        .iter()
-        .take(MAX_LISTED)
-        .map(|(r, note)| format!("{} ({note})", fmt_range(r, fps)))
-        .collect();
-    if items.len() > MAX_LISTED {
-        s.push(format!("and {} more", items.len() - MAX_LISTED));
-    }
-    s.join(", ")
+    list_first(items, |(r, note)| format!("{} ({note})", fmt_range(r, fps)))
 }
 
 fn quieter_by(r: &OneSidedRange, roles: &[ChannelRole]) -> (TimeRange, String) {
@@ -1797,6 +1781,15 @@ fn dropouts(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>) {
     }
 }
 
+fn digital_silences(a: &AudioAnalysis) -> Vec<TimeRange> {
+    a.dropouts
+        .events
+        .iter()
+        .filter(|e| e.kind == DropoutKind::DigitalSilence)
+        .map(|e| e.range)
+        .collect()
+}
+
 fn in_body(r: &TimeRange, duration: Seconds) -> bool {
     r.start > PICTURE_EDGE && r.end < duration - PICTURE_EDGE
 }
@@ -1812,16 +1805,7 @@ fn black_frames(
 ) {
     let (body, edges): (Vec<TimeRange>, Vec<TimeRange>) =
         p.black.iter().partition(|r| in_body(r, duration));
-    let silences: Vec<TimeRange> = audio
-        .map(|a| {
-            a.dropouts
-                .events
-                .iter()
-                .filter(|e| e.kind == DropoutKind::DigitalSilence)
-                .map(|e| e.range)
-                .collect()
-        })
-        .unwrap_or_default();
+    let silences = audio.map(digital_silences).unwrap_or_default();
     let (gaps, fades): (Vec<TimeRange>, Vec<TimeRange>) = body
         .into_iter()
         .partition(|r| silences.iter().any(|s| overlap(r, s) > 0.0));
@@ -2571,12 +2555,7 @@ fn subtitles(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
 }
 
 fn for_cinema(preset: &Preset) -> bool {
-    preset.video.preferred_codecs.iter().any(|c| c == "prores")
-        || preset
-            .audio
-            .accepted_codecs
-            .iter()
-            .any(|c| c.starts_with("pcm_"))
+    preset.video.preferred_codecs.iter().any(|c| c == "prores") || preset.accepts_pcm()
 }
 
 fn orientation(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
@@ -2874,7 +2853,7 @@ fn stray_frames(
     out: &mut Vec<Finding>,
 ) {
     let Some(m) = &p.motion else { return };
-    let frame = fps.map_or(0.04, |f| 1.0 / f.as_f64().max(1.0));
+    let frame = frame_seconds(fps);
     let ranges: Vec<TimeRange> = m
         .stray_frames
         .iter()
@@ -2932,7 +2911,7 @@ fn stutter(p: &PictureAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>) 
     if m.moving_frames < STUTTER_MIN_MOVING || ratio < STUTTER_WARN {
         return;
     }
-    let frame = fps.map_or(0.04, |f| 1.0 / f.as_f64().max(1.0));
+    let frame = frame_seconds(fps);
     let ranges: Vec<TimeRange> = m
         .repeat_examples
         .iter()
@@ -3121,13 +3100,7 @@ impl Leader {
                 tail.push((*r, what));
             }
         }
-        let silences: Vec<TimeRange> = a
-            .dropouts
-            .events
-            .iter()
-            .filter(|e| e.kind == DropoutKind::DigitalSilence)
-            .map(|e| e.range)
-            .collect();
+        let silences = digital_silences(a);
         for r in picture.map(|p| p.frozen.as_slice()).unwrap_or_default() {
             let black: Seconds = picture
                 .map(|p| p.black.iter().map(|b| overlap(r, b)).sum())
@@ -3221,11 +3194,7 @@ fn leader(
             timecode(end, fps)
         ));
     }
-    let master = preset
-        .audio
-        .accepted_codecs
-        .iter()
-        .any(|c| c.starts_with("pcm_"));
+    let master = preset.accepts_pcm();
     out.push(finding(
         CheckId::Leader,
         if master {
@@ -3279,11 +3248,7 @@ fn test_tone(
         return;
     }
     // a lab master can carry bars and tone by arrangement; a screening copy can't
-    let master = preset
-        .audio
-        .accepted_codecs
-        .iter()
-        .any(|c| c.starts_with("pcm_"));
+    let master = preset.accepts_pcm();
     out.push(finding(
         CheckId::TestTone,
         if master { Severity::Info } else { Severity::Warn },

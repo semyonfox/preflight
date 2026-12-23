@@ -255,12 +255,7 @@ fn active(report: &Report, check: CheckId) -> Option<&Finding> {
 }
 
 fn checked_stream(report: &Report) -> Option<&AudioFacts> {
-    let a = report.audio.as_ref()?;
-    report
-        .file
-        .audio
-        .iter()
-        .find(|s| s.audio_index == a.audio_index)
+    report.file.audio_track(report.audio.as_ref()?.audio_index)
 }
 
 fn fmt_db(db: f64) -> String {
@@ -284,7 +279,7 @@ fn loudness_rise(a: &AudioAnalysis, channel: usize, gain_db: f64) -> f64 {
         a.channels
             .per_channel
             .get(c)
-            .map_or(0.0, |s| 10f64.powf(s.rms_dbfs / 10.0))
+            .map_or(0.0, |s| db_to_power(s.rms_dbfs))
     };
     let (l, r) = (power(st.left), power(st.right));
     let before = l + r;
@@ -420,7 +415,7 @@ pub fn options_for(report: &Report, preset: &Preset, output: &Output) -> Vec<Fix
             );
         }
         if active(report, CheckId::AudioCodec).is_some() {
-            if wants_pcm(preset) {
+            if preset.accepts_pcm() {
                 let already = if stream.codec.starts_with("pcm_") {
                     "Your sound is already uncompressed, so nothing is lost.".to_string()
                 } else {
@@ -960,6 +955,14 @@ fn audio_bytes(a: &AudioFacts, seconds: f64) -> f64 {
         / 8.0
 }
 
+fn channels_after(ids: &[FixId], stream: &AudioFacts) -> u16 {
+    if ids.contains(&FixId::Downmix) || ids.contains(&FixId::Upmix) {
+        2
+    } else {
+        stream.channels
+    }
+}
+
 fn sound_bytes(
     report: &Report,
     preset: &Preset,
@@ -981,14 +984,7 @@ fn sound_bytes(
             };
             continue;
         }
-        let out_channels = if ids
-            .iter()
-            .any(|i| matches!(i, FixId::Downmix | FixId::Upmix))
-        {
-            2
-        } else {
-            a.channels
-        };
+        let out_channels = channels_after(ids, a);
         let channels = f64::from(out_channels);
         let rate = if ids.contains(&FixId::SampleRate) {
             f64::from(target_rate(preset))
@@ -1070,14 +1066,6 @@ fn prefers(preset: &Preset, codec: &str) -> bool {
     preset.video.preferred_codecs.iter().any(|c| c == codec)
 }
 
-fn wants_pcm(preset: &Preset) -> bool {
-    preset
-        .audio
-        .accepted_codecs
-        .iter()
-        .any(|c| c.starts_with("pcm_"))
-}
-
 fn target_rate(preset: &Preset) -> u32 {
     let rates = &preset.audio.sample_rates;
     if rates.is_empty() || rates.contains(&48000) {
@@ -1155,30 +1143,8 @@ pub fn output_path(src: &Path, report: &Report, preset: &Preset) -> PathBuf {
 }
 
 pub fn output_path_for(src: &Path, report: &Report, preset: &Preset, output: &Output) -> PathBuf {
-    let stem = src
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "film".into());
-    // fixing a fixed copy again makes "x - fixed 2", not "x - fixed - fixed"
-    let stem = base_stem(&stem).to_string();
     let ext = output_ext(src, report, preset, output);
-    let dir = output
-        .folder
-        .as_deref()
-        .unwrap_or(src.parent().unwrap_or(Path::new(".")));
-    let mut n = 1;
-    loop {
-        let name = if n == 1 {
-            format!("{stem} - fixed.{ext}")
-        } else {
-            format!("{stem} - fixed {n}.{ext}")
-        };
-        let candidate = dir.join(name);
-        if !taken(&candidate) {
-            return candidate;
-        }
-        n += 1;
-    }
+    copy_named(src, output, "fixed", ext)
 }
 
 pub fn copy_path(report: &Report, preset: &Preset, ids: &[FixId], output: &Output) -> PathBuf {
@@ -1191,10 +1157,6 @@ pub fn copy_path(report: &Report, preset: &Preset, ids: &[FixId], output: &Outpu
 
 /// conversion names include the codec, so a converted copy is recognisable beside the original
 pub fn convert_path(src: &Path, output: &Output) -> PathBuf {
-    let stem = src
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "film".into());
     let label = match output.video {
         VideoFormat::Auto => "copy",
         VideoFormat::ProresHq => "ProRes HQ",
@@ -1205,15 +1167,25 @@ pub fn convert_path(src: &Path, output: &Output) -> PathBuf {
         VideoFormat::Hevc => "H.265",
     };
     let mp4 = output.video.fits_mp4() && output.file_type != FileType::Mov;
+    copy_named(src, output, label, if mp4 { "mp4" } else { "mov" })
+}
+
+/// a free name for a copy, "film - label.ext", beside the film or in the
+/// chosen folder. copying a fixed copy again makes "x - fixed 2", not
+/// "x - fixed - fixed"
+fn copy_named(src: &Path, output: &Output, label: &str, ext: &str) -> PathBuf {
     let dir = output
         .folder
         .as_deref()
         .unwrap_or(src.parent().unwrap_or(Path::new(".")));
-    free_path(&dir.join(format!(
-        "{} - {label}.{}",
-        base_stem(&stem),
-        if mp4 { "mp4" } else { "mov" }
-    )))
+    let stem = film_stem(src);
+    free_path(&dir.join(format!("{} - {label}.{ext}", base_stem(&stem))))
+}
+
+fn film_stem(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "film".into())
 }
 
 fn base_stem(stem: &str) -> &str {
@@ -1254,17 +1226,20 @@ fn taken(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
+fn source_fits_mp4(report: &Report) -> bool {
+    report
+        .file
+        .video
+        .as_ref()
+        .is_none_or(|v| matches!(v.codec.as_str(), "h264" | "hevc"))
+}
+
 /// mp4 only for a screener-style delivery that started as mp4; everything
 /// else is mov, which takes PCM and ProRes as well as H.264
 fn output_ext(src: &Path, report: &Report, preset: &Preset, output: &Output) -> &'static str {
     // ADR-0004
-    let picture_fits = output.video.fits_mp4()
-        || (output.video == VideoFormat::Auto
-            && report
-                .file
-                .video
-                .as_ref()
-                .is_none_or(|v| matches!(v.codec.as_str(), "h264" | "hevc")));
+    let picture_fits =
+        output.video.fits_mp4() || (output.video == VideoFormat::Auto && source_fits_mp4(report));
     let fits = picture_fits && output.sound != SoundFormat::Pcm;
     match output.file_type {
         FileType::Mov => return "mov",
@@ -1275,7 +1250,7 @@ fn output_ext(src: &Path, report: &Report, preset: &Preset, output: &Output) -> 
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let screener = !prefers(preset, "prores") && !wants_pcm(preset);
+    let screener = !prefers(preset, "prores") && !preset.accepts_pcm();
     let source_mp4 = matches!(ext.as_str(), "mp4" | "m4v");
     let pcm_audio = checked_stream(report).is_some_and(|s| s.codec.starts_with("pcm_"));
     if screener && source_mp4 && !pcm_audio && fits {
@@ -1360,17 +1335,9 @@ fn shape_audio(
         if ids.contains(&FixId::Balance)
             && let Some((quiet, gain)) = balance_gain(a)
         {
-            let channels: Vec<String> = (0..usize::from(stream.channels))
-                .map(|c| {
-                    if c == quiet {
-                        format!("c{c}={:.5}*c{c}", db_to_lin_unclamped(gain))
-                    } else {
-                        format!("c{c}=c{c}")
-                    }
-                })
-                .collect();
+            let louder = format!("{:.5}*c{quiet}", db_to_lin_unclamped(gain));
             plan.shape
-                .push(format!("pan={layout}|{}", channels.join("|")));
+                .push(pan(layout, stream.channels, &[(quiet, louder)]));
         }
         let tone = rules::centre_ranges(a);
         if ids.contains(&FixId::CentreOneSided) && !tone.is_empty() {
@@ -1379,7 +1346,7 @@ fn shape_audio(
             plan.shape.push(centre_stretches(
                 &tone,
                 (st.left, st.right),
-                usize::from(stream.channels),
+                stream.channels,
                 layout,
             ));
         }
@@ -1428,14 +1395,7 @@ fn shape_audio(
             None
         };
         if let Some(rewrite) = rewrite {
-            let channels: Vec<String> = (0..usize::from(stream.channels))
-                .map(|c| match rewrite.iter().find(|(i, _)| *i == c) {
-                    Some((_, expr)) => format!("c{c}={expr}"),
-                    None => format!("c{c}=c{c}"),
-                })
-                .collect();
-            plan.shape
-                .push(format!("pan={layout}|{}", channels.join("|")));
+            plan.shape.push(pan(layout, stream.channels, &rewrite));
             if stream.channels == 2 {
                 plan.out_layout = Some("stereo");
             }
@@ -1460,13 +1420,20 @@ fn shape_audio(
             "stereo"
         };
         plan.shape.push(format!("aformat=channel_layouts={tag}"));
-        plan.out_layout = Some(if stream.channels == 6 {
-            "5.1"
-        } else {
-            "stereo"
-        });
+        plan.out_layout = Some(tag);
     }
     plan
+}
+
+/// a pan filter that rewrites some channels and passes the rest through
+fn pan(layout: &str, channels: u16, rewrite: &[(usize, String)]) -> String {
+    let channels: Vec<String> = (0..usize::from(channels))
+        .map(|c| match rewrite.iter().find(|(i, _)| *i == c) {
+            Some((_, expr)) => format!("c{c}={expr}"),
+            None => format!("c{c}=c{c}"),
+        })
+        .collect();
+    format!("pan={layout}|{}", channels.join("|"))
 }
 
 /// the layout name pan needs to write the stream's channels back as they were
@@ -1491,7 +1458,7 @@ const REGROUP_SAMPLES: u32 = 4096;
 fn centre_stretches(
     stretches: &[TimeRange],
     (left, right): (usize, usize),
-    channels: usize,
+    channels: u16,
     layout: &str,
 ) -> String {
     let terms: Vec<String> = stretches
@@ -1502,30 +1469,23 @@ fn centre_stretches(
             format!("clip((t-{from:.3})/{CENTRE_RAMP},0,1)*clip(({to:.3}-t)/{CENTRE_RAMP},0,1)")
         })
         .collect();
-    let (half, rest) = (
-        std::f64::consts::FRAC_1_SQRT_2,
-        1.0 - std::f64::consts::FRAC_1_SQRT_2,
+    let (half, rest) = (HALF_POWER, 1.0 - HALF_POWER);
+    let merged = pan(
+        layout,
+        channels,
+        &[
+            (left, format!("c{left}+c{channels}")),
+            (right, format!("c{right}+c{}", channels + 1)),
+        ],
     );
-    let merged: Vec<String> = (0..channels)
-        .map(|c| {
-            if c == left {
-                format!("c{c}=c{c}+c{channels}")
-            } else if c == right {
-                format!("c{c}=c{c}+c{}", channels + 1)
-            } else {
-                format!("c{c}=c{c}")
-            }
-        })
-        .collect();
     format!(
         "asplit=2[pf_orig][pf_diff];\
          [pf_diff]pan=stereo|c0={half:.5}*c{right}-{rest:.5}*c{left}|c1={half:.5}*c{left}-{rest:.5}*c{right},\
          asetnsamples=n={CENTRE_STEP_SAMPLES}:p=0,\
          volume=volume='min(1,{})':eval=frame,\
          asetnsamples=n={REGROUP_SAMPLES}:p=0[pf_ramp];\
-         [pf_orig][pf_ramp]amerge=inputs=2,pan={layout}|{}",
-        terms.join("+"),
-        merged.join("|")
+         [pf_orig][pf_ramp]amerge=inputs=2,{merged}",
+        terms.join("+")
     )
 }
 
@@ -1576,17 +1536,9 @@ pub fn sound_written(
         });
     }
     let codec = audio_codec(ids, stream, mp4, output);
-    let channels = if ids
-        .iter()
-        .any(|i| matches!(i, FixId::Downmix | FixId::Upmix))
-    {
-        2
-    } else {
-        stream.channels
-    };
     Some(SoundWrite {
         codec,
-        bit_rate: (codec == "aac").then(|| aac_rate(channels)),
+        bit_rate: (codec == "aac").then(|| aac_rate(channels_after(ids, stream))),
     })
 }
 
@@ -1627,11 +1579,7 @@ pub fn apply(
 /// instead when it can't, and whether it's an mp4 after all
 fn container(report: &Report, ids: &[FixId], out: &Path) -> (Option<PathBuf>, bool) {
     let reencodes = ids.iter().any(|i| i.reencodes_video());
-    let copied_fits = report
-        .file
-        .video
-        .as_ref()
-        .is_none_or(|v| matches!(v.codec.as_str(), "h264" | "hevc"));
+    let copied_fits = source_fits_mp4(report);
     let asked_mp4 = out
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
@@ -1746,10 +1694,7 @@ pub fn apply_with(
     let ratio = conform_ratio(ids, report, preset).unwrap_or(1.0);
     // cut as the copy is written, on its own clock: a conform plays faster,
     // so its cut lands earlier
-    let cut = ids
-        .contains(&FixId::TrimLeader)
-        .then(|| leader_cut(report))
-        .flatten();
+    let cut = chosen_cut(report, ids);
     let trim = cut
         .as_ref()
         .map(|c| (c.start / ratio, c.end.map(|e| (e - c.start) / ratio)));
@@ -1852,11 +1797,7 @@ pub fn apply_with(
 
 fn kept_range(report: &Report, ids: &[FixId]) -> (f64, f64) {
     let content = content_length(report);
-    match ids
-        .contains(&FixId::TrimLeader)
-        .then(|| leader_cut(report))
-        .flatten()
-    {
+    match chosen_cut(report, ids) {
         Some(c) => (c.start, c.end.unwrap_or(content).min(content)),
         None => (0.0, content),
     }
@@ -2153,19 +2094,23 @@ pub fn carried_findings(report: &Report) -> Vec<Finding> {
 }
 
 pub fn restore_carried(report: &mut Report, carried: &[Finding]) {
+    add_missing(report, carried.iter().cloned());
+}
+
+fn add_missing(report: &mut Report, findings: impl Iterator<Item = Finding>) {
     let mut added = false;
-    for f in carried {
+    for f in findings {
         if !report
             .findings
             .iter()
             .any(|g| g.check == f.check && g.title == f.title)
         {
-            report.findings.push(f.clone());
+            report.findings.push(f);
             added = true;
         }
     }
     if added {
-        crate::rules::sort(&mut report.findings);
+        rules::sort(&mut report.findings);
         report.verdict = crate::types::Verdict::from_findings(&report.findings);
     }
 }
@@ -2174,35 +2119,20 @@ pub fn restore_carried(report: &mut Report, carried: &[Finding]) {
 fn carry_over_lost_quality(before: &Report, after: &mut Report, ids: &[FixId]) {
     let video_redone = ids.iter().any(|i| i.reencodes_video());
     let audio_redone = ids.iter().any(|i| i.touches_audio());
-    if !video_redone && !audio_redone {
-        return;
-    }
-    let mut carried = false;
     // a starved picture stays starved inside a re-encode, and so does
     // squeezed sound inside PCM
-    for f in before.findings.iter().filter(|f| {
+    let lost = before.findings.iter().filter(|f| {
         (f.check == CheckId::Bitrate && video_redone)
             || (f.check == CheckId::AudioBitrate && audio_redone)
-    }) {
-        let still_there = after
-            .findings
-            .iter()
-            .any(|g| g.check == f.check && g.title == f.title);
-        if still_there {
-            continue;
-        }
-        let mut f = f.clone();
-        f.detail = format!(
+    });
+    let carried = lost.map(|f| Finding {
+        detail: format!(
             "{CARRIED}{} Converting it doesn't bring the lost detail back.",
             f.detail
-        );
-        after.findings.push(f);
-        carried = true;
-    }
-    if carried {
-        crate::rules::sort(&mut after.findings);
-        after.verdict = crate::types::Verdict::from_findings(&after.findings);
-    }
+        ),
+        ..f.clone()
+    });
+    add_missing(after, carried);
 }
 
 fn db_to_lin_unclamped(db: f64) -> f64 {
@@ -2210,7 +2140,7 @@ fn db_to_lin_unclamped(db: f64) -> f64 {
 }
 
 fn db_to_lin(db: f64) -> f64 {
-    10f64.powf(db / 20.0).clamp(0.0625, 1.0)
+    db_to_lin_unclamped(db).clamp(0.0625, 1.0)
 }
 
 fn lin_to_db(lin: f64) -> f64 {
@@ -2252,6 +2182,12 @@ fn leader_cut(report: &Report) -> Option<LeaderCut> {
         black_before: l.black_after_head(),
         black_after: l.black_before_tail(),
     })
+}
+
+fn chosen_cut(report: &Report, ids: &[FixId]) -> Option<LeaderCut> {
+    ids.contains(&FixId::TrimLeader)
+        .then(|| leader_cut(report))
+        .flatten()
 }
 
 fn conform_ratio(ids: &[FixId], report: &Report, preset: &Preset) -> Option<f64> {
@@ -2417,10 +2353,7 @@ enum Sound<'a> {
 /// beside the output, never in the temp folder: two hours of 5.1 is 8 GB,
 /// and on many systems /tmp is memory
 fn shaped_path(out: &Path) -> PathBuf {
-    let stem = out
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "film".into());
+    let stem = film_stem(out);
     out.with_file_name(format!(".{stem}.{}.sound.partial.f32", run_tag()))
 }
 

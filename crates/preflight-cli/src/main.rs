@@ -11,9 +11,9 @@ use clap::{Parser, Subcommand};
 use preflight_core::Error as CoreError;
 use preflight_core::fix::{self, FixId, Output};
 use preflight_core::pipeline::{self, Options, Progress, Stage};
-use preflight_core::preset;
+use preflight_core::preset::{self, Preset};
 use preflight_core::probe;
-use preflight_core::report::printable;
+use preflight_core::report::{Report, printable};
 use preflight_core::tools::Tools;
 use preflight_core::types::{CheckId, Verdict};
 
@@ -178,17 +178,14 @@ fn run(command: Command) -> Result<u8> {
             audio_stream,
             no_gpu,
         } => {
-            let tools = Tools::locate().context("locating ffmpeg")?;
-            let preset = preset::load(&preset).context("loading preset")?;
+            let (tools, preset) = tools_and_preset(&preset)?;
             let opts = Options {
                 preset: &preset,
                 audio_stream,
                 picture: !no_picture,
                 gpu: !no_gpu,
             };
-            let report = pipeline::check(&tools, &file, &opts, &progress_bar(), cancel)
-                .with_context(|| format!("checking {}", shown(&file)))?;
-            clear_progress();
+            let report = check(&tools, &file, &opts)?;
             writeln!(out, "{}", report.to_text())?;
             // the shared finding can't name a flag the app doesn't have
             if report
@@ -223,12 +220,7 @@ fn run(command: Command) -> Result<u8> {
             out_dir,
             no_gpu,
         } => {
-            // a folder that isn't there would only fail after the whole check
-            if let Some(dir) = &out_dir
-                && !dir.is_dir()
-            {
-                bail!("--out-dir {} isn't a folder", shown(dir));
-            }
+            require_folder(out_dir.as_deref())?;
             let output = Output {
                 video: named(&video, "--video")?,
                 quality: named(&quality, "--quality")?,
@@ -237,15 +229,12 @@ fn run(command: Command) -> Result<u8> {
                 folder: out_dir,
                 cpu_only: no_gpu,
             };
-            let tools = Tools::locate().context("locating ffmpeg")?;
-            let preset = preset::load(&preset).context("loading preset")?;
+            let (tools, preset) = tools_and_preset(&preset)?;
             let opts = Options {
                 gpu: !no_gpu,
                 ..Options::new(&preset)
             };
-            let report = pipeline::check(&tools, &file, &opts, &progress_bar(), cancel)
-                .with_context(|| format!("checking {}", shown(&file)))?;
-            clear_progress();
+            let report = check(&tools, &file, &opts)?;
             let offered = fix::options_for(&report, &preset, &output);
             let chosen = choose(&offered, &only)?;
             for o in &offered {
@@ -300,11 +289,7 @@ fn run(command: Command) -> Result<u8> {
             estimate,
             no_gpu,
         } => {
-            if let Some(dir) = &out_dir
-                && !dir.is_dir()
-            {
-                bail!("--out-dir {} isn't a folder", shown(dir));
-            }
+            require_folder(out_dir.as_deref())?;
             let output = Output {
                 video: named(&video, "--video")?,
                 quality: named(&quality, "--quality")?,
@@ -313,15 +298,12 @@ fn run(command: Command) -> Result<u8> {
                 cpu_only: no_gpu,
                 ..Output::default()
             };
-            let tools = Tools::locate().context("locating ffmpeg")?;
-            let preset = preset::load(&preset).context("loading preset")?;
+            let (tools, preset) = tools_and_preset(&preset)?;
             let opts = Options {
                 gpu: !no_gpu,
                 ..Options::new(&preset)
             };
-            let report = pipeline::check(&tools, &file, &opts, &progress_bar(), cancel)
-                .with_context(|| format!("checking {}", shown(&file)))?;
-            clear_progress();
+            let report = check(&tools, &file, &opts)?;
             let ids = [FixId::Convert];
             print_estimate(&mut out, &tools, &report, &preset, &ids, &output)?;
             if estimate {
@@ -359,6 +341,31 @@ fn run(command: Command) -> Result<u8> {
             Ok(0)
         }
     }
+}
+
+fn tools_and_preset(preset: &str) -> Result<(Tools, Preset)> {
+    Ok((
+        Tools::locate().context("locating ffmpeg")?,
+        preset::load(preset).context("loading preset")?,
+    ))
+}
+
+/// asked up front: a folder that isn't there would only fail after the
+/// whole check
+fn require_folder(out_dir: Option<&Path>) -> Result<()> {
+    if let Some(dir) = out_dir
+        && !dir.is_dir()
+    {
+        bail!("--out-dir {} isn't a folder", shown(dir));
+    }
+    Ok(())
+}
+
+fn check(tools: &Tools, file: &Path, opts: &Options) -> Result<Report> {
+    let report = pipeline::check(tools, file, opts, &progress_bar(), &CANCEL)
+        .with_context(|| format!("checking {}", shown(file)))?;
+    clear_progress();
+    Ok(report)
 }
 
 fn choose(offered: &[fix::FixOption], only: &[String]) -> Result<Vec<FixId>> {

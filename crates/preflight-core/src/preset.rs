@@ -54,6 +54,15 @@ pub struct AudioSpec {
     pub accepted_codecs: Vec<String>,
 }
 
+impl Preset {
+    pub(crate) fn accepts_pcm(&self) -> bool {
+        self.audio
+            .accepted_codecs
+            .iter()
+            .any(|c| c.starts_with("pcm_"))
+    }
+}
+
 pub fn bundled() -> Vec<Preset> {
     BUNDLED
         .iter()

@@ -65,6 +65,12 @@ pub struct FileFacts {
     pub subtitles: Vec<SubtitleFacts>,
 }
 
+impl FileFacts {
+    pub(crate) fn audio_track(&self, audio_index: usize) -> Option<&AudioFacts> {
+        self.audio.iter().find(|s| s.audio_index == audio_index)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SubtitleFacts {
     pub stream_index: usize,
