@@ -2329,30 +2329,77 @@ fn partial_path(out: &Path) -> PathBuf {
     out.with_file_name(format!(".{name}.{}.partial.{ext}", run_tag()))
 }
 
-/// publish with a hard link so a taken name cannot be overwritten.
-/// filesystems without links use a check and rename, which can race with another writer
 fn move_into_place(partial: &Path, out: &Path) -> std::io::Result<PathBuf> {
     let mut target = free_path(out);
     for _ in 0..1000 {
-        match std::fs::hard_link(partial, &target) {
-            Ok(()) => {
-                let _ = std::fs::remove_file(partial);
-                return Ok(target);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                target = free_path(&target);
-            }
-            Err(_) => {
-                let target = free_path(&target);
-                std::fs::rename(partial, &target)?;
-                return Ok(target);
-            }
+        match publish(partial, &target) {
+            Ok(()) => return Ok(target),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => target = free_path(out),
+            Err(e) => return Err(e),
         }
     }
     Err(std::io::Error::new(
         std::io::ErrorKind::AlreadyExists,
         "no free name for the fixed copy",
     ))
+}
+
+/// gives `partial` the name `target`, or fails with AlreadyExists if it's taken
+fn publish(partial: &Path, target: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(partial, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(partial);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        // FAT, exFAT and some network drives have no hard links
+        Err(_) => rename_new(partial, target),
+    }
+}
+
+fn rename_new(partial: &Path, target: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let from = CString::new(partial.as_os_str().as_bytes())?;
+        let to = CString::new(target.as_os_str().as_bytes())?;
+        // SAFETY: both paths are nul-terminated and outlive the call
+        let renamed = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if renamed == 0 {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        // older FUSE drivers can't take the flag
+        if !matches!(
+            e.raw_os_error(),
+            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP)
+        ) {
+            return Err(e);
+        }
+    }
+    claim_and_rename(partial, target)
+}
+
+/// an empty file claims the name, then the copy replaces it. a program that
+/// overwrites the claim before the rename still loses its file, which only
+/// a hard link or renameat2 can prevent
+fn claim_and_rename(partial: &Path, target: &Path) -> std::io::Result<()> {
+    std::fs::File::create_new(target)?;
+    std::fs::rename(partial, target).inspect_err(|_| {
+        // not ours any more if something wrote to it
+        if target.metadata().is_ok_and(|m| m.len() == 0) {
+            let _ = std::fs::remove_file(target);
+        }
+    })
 }
 
 struct Measured {
@@ -3353,6 +3400,51 @@ mod tests {
         assert_eq!(std::fs::read(&out).unwrap(), b"someone else's");
         assert_eq!(std::fs::read(&landed).unwrap(), b"ours");
         assert!(!partial.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn one_writer_wins_a_name_on_a_drive_without_hard_links() {
+        let dir = crate::tools::test_scratch("fix-race");
+        for take in [rename_new, claim_and_rename] {
+            for round in 0..50 {
+                let out = dir.join("Night - fixed.mov");
+                let partials: Vec<_> = (0..8).map(|_| partial_path(&out)).collect();
+                for p in &partials {
+                    std::fs::write(p, p.to_string_lossy().as_bytes()).unwrap();
+                }
+                let gate = std::sync::Barrier::new(partials.len());
+                let results: Vec<_> = thread::scope(|s| {
+                    let runs: Vec<_> = partials
+                        .iter()
+                        .map(|p| {
+                            s.spawn(|| {
+                                gate.wait();
+                                take(p, &out)
+                            })
+                        })
+                        .collect();
+                    runs.into_iter().map(|r| r.join().unwrap()).collect()
+                });
+                let mut won = 0;
+                for (p, result) in partials.iter().zip(results) {
+                    let ours = p.to_string_lossy();
+                    match result {
+                        Ok(()) => {
+                            won += 1;
+                            assert_eq!(std::fs::read(&out).unwrap(), ours.as_bytes());
+                        }
+                        Err(e) => {
+                            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+                            assert_eq!(std::fs::read(p).unwrap(), ours.as_bytes());
+                            std::fs::remove_file(p).unwrap();
+                        }
+                    }
+                }
+                assert_eq!(won, 1, "round {round}");
+                std::fs::remove_file(&out).unwrap();
+            }
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 

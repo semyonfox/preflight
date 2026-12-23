@@ -2,7 +2,10 @@
 
 A fix chooses a fresh output name and writes a partial alongside it, so
 the input stays available and the last step can publish the complete file
-on the same filesystem. Check the finished copy before publishing. Retain
+on the same filesystem. Check the finished copy before publishing. Publish
+with a hard link, which fails if the name is taken. FAT and exFAT have no
+hard links, so there use a rename that refuses a taken name, or claim the
+name with an empty file first where the system has no such rename. Retain
 measurements when the picture is copied packet for packet, and re-read the
 sound the fix changed. Carry forward damage a re-encode would disguise,
 such as a starved original whose blocks survive a transcode to ProRes.
