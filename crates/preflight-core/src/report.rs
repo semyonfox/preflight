@@ -8,7 +8,9 @@ use crate::guides;
 use crate::layout::{ChannelRole, role_name};
 use crate::picture::PictureAnalysis;
 use crate::preset::Preset;
-use crate::types::{FileFacts, Finding, FrameRate, Severity, TimeRange, Verdict, timecode};
+use crate::types::{
+    FileFacts, Finding, FrameRate, Severity, TimeRange, Verdict, timecode, timecode_count,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PresetSummary {
@@ -142,7 +144,7 @@ impl Report {
         h
     }
 
-    fn fps(&self) -> Option<FrameRate> {
+    pub fn fps(&self) -> Option<FrameRate> {
         self.file.video.as_ref().map(|v| v.frame_rate)
     }
 
@@ -266,14 +268,7 @@ impl Report {
         }
         if let Some(fps) = self.fps() {
             // an editor set to the other kind of count lands elsewhere
-            rows.push((
-                "Timecodes".into(),
-                if crate::types::drop_frames(fps) > 0 {
-                    "from 00:00:00;00, drop-frame".into()
-                } else {
-                    "from 00:00:00:00".into()
-                },
-            ));
+            rows.push(("Timecodes".into(), timecode_count(fps).into()));
         }
         if f.audio.is_empty() {
             rows.push(("Audio".into(), "none".into()));

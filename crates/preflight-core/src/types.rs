@@ -292,11 +292,19 @@ const TIMECODE_RATE_SLACK: f64 = 0.01;
 
 /// frame numbers a drop-frame clock skips each minute: 2 at 29.97, 4 at
 /// 59.94, none at any other rate
-pub fn drop_frames(f: FrameRate) -> u64 {
+fn drop_frames(f: FrameRate) -> u64 {
     match (f.num, f.den) {
         (30000, 1001) => 2,
         (60000, 1001) => 4,
         _ => 0,
+    }
+}
+
+pub fn timecode_count(f: FrameRate) -> &'static str {
+    if drop_frames(f) > 0 {
+        "from 00:00:00;00, drop-frame"
+    } else {
+        "from 00:00:00:00"
     }
 }
 
