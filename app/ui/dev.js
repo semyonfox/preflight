@@ -175,7 +175,7 @@
       });
       if (covers.length || (any && list.some(matches))) {
         const named = { ...fix, covers };
-        // app.js's VIDEO_NAMES is a top-level const, so not on window
+        // copies.js's VIDEO_NAMES is a top-level const, so not on window
         if (fix.id === "prores" && output && typeof VIDEO_NAMES !== "undefined" && String(output.video).startsWith("prores")) {
           named.title = `Convert the picture to ${VIDEO_NAMES[output.video]}`;
         }

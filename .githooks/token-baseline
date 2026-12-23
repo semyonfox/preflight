@@ -1,5 +1,4 @@
 app/src-tauri/src/main.rs
-app/ui/app.js
 app/ui/dev.js
 app/ui/style.css
 crates/preflight-cli/src/main.rs

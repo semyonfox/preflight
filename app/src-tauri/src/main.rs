@@ -791,7 +791,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // app.js compares `code`, and nothing checks the two sides against each other
+    // errors.js compares `code`, and nothing checks the two sides against each other
     #[test]
     fn the_window_can_tell_a_cancel_from_a_failure() {
         let code = |e: preflight_core::Error| {
