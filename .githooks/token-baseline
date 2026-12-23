@@ -12,5 +12,4 @@ crates/preflight-core/src/fix.rs
 crates/preflight-core/src/picture.rs
 crates/preflight-core/src/probe.rs
 crates/preflight-core/src/report.rs
-crates/preflight-core/src/rules.rs
 crates/preflight-core/tests/fix.rs
