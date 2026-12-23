@@ -8,7 +8,6 @@ crates/preflight-core/src/audio/channels.rs
 crates/preflight-core/src/audio/clipping.rs
 crates/preflight-core/src/audio/dropouts.rs
 crates/preflight-core/src/estimate.rs
-crates/preflight-core/src/fix.rs
 crates/preflight-core/src/picture.rs
 crates/preflight-core/src/probe.rs
 crates/preflight-core/src/report.rs
