@@ -47,8 +47,8 @@ pub struct Dropout {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DropoutsResult {
-    /// sorted by start; head and tail silence are included, rules.rs
-    /// decides whether they matter
+    /// sorted by start; head and tail silence are included, the rules
+    /// decide whether they matter
     pub events: Vec<Dropout>,
 }
 

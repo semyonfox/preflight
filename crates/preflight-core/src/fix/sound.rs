@@ -223,7 +223,8 @@ const CENTRE_STEP_SAMPLES: u32 = 256;
 /// its per-frame cost sixteen times over
 const REGROUP_SAMPLES: u32 = 4096;
 
-/// ADR-0002
+/// adds to each side what's missing from an even -3 dB mix of the two, faded
+/// in only over the stretches, so the rest passes through untouched. ADR-0002
 fn centre_stretches(
     stretches: &[TimeRange],
     (left, right): (usize, usize),

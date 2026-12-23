@@ -43,7 +43,7 @@
   "crates/preflight-core/src/fix/publish.rs": 21,
   "crates/preflight-core/src/fix/run.rs": 23,
   "crates/preflight-core/src/fix/size.rs": 4,
-  "crates/preflight-core/src/fix/sound.rs": 23,
+  "crates/preflight-core/src/fix/sound.rs": 25,
   "crates/preflight-core/src/fix/sound_codec.rs": 10,
   "crates/preflight-core/src/fix/sound_options.rs": 2,
   "crates/preflight-core/src/fix/tests/files.rs": 2,
