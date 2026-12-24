@@ -2,7 +2,7 @@
 name = "preflight-app"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.94"
 license = "MIT"
 description = "desktop app for preflight"
 
@@ -17,7 +17,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 fs4 = "1"
 preflight-core = { path = "../../crates/preflight-core" }
 serde = { version = "1", features = ["derive"] }
