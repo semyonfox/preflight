@@ -178,6 +178,16 @@ fn run(command: Command) -> Result<u8> {
             audio_stream,
             no_gpu,
         } => {
+            for (flag, path) in [("--json", &json), ("--html", &html)] {
+                if let Some(path) = path
+                    && same_file(path, &file)
+                {
+                    bail!(
+                        "{flag} {} is the film itself, and the report would replace it. Pick another name for the report",
+                        shown(path)
+                    );
+                }
+            }
             let (tools, preset) = tools_and_preset(&preset)?;
             let opts = Options {
                 preset: &preset,
@@ -348,6 +358,21 @@ fn tools_and_preset(preset: &str) -> Result<(Tools, Preset)> {
         Tools::locate().context("locating ffmpeg")?,
         preset::load(preset).context("loading preset")?,
     ))
+}
+
+/// whether two paths lead to one file, through links too. a hard link has a
+/// path of its own, which only the inode gives away
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata())
+            && (a.dev(), a.ino()) == (b.dev(), b.ino())
+        {
+            return true;
+        }
+    }
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// asked up front: a folder that isn't there would only fail after the
@@ -537,6 +562,28 @@ fn preset_line(id: &str, name: &str, notes: Option<&str>) -> String {
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+    #[test]
+    #[cfg(unix)]
+    fn a_report_never_lands_on_the_film() {
+        let dir = std::env::temp_dir().join(format!("preflight-cli-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let film = dir.join("film.mov");
+        std::fs::write(&film, b"the only copy").unwrap();
+        let (sym, hard) = (dir.join("sym.json"), dir.join("hard.json"));
+        std::os::unix::fs::symlink(&film, &sym).unwrap();
+        std::fs::hard_link(&film, &hard).unwrap();
+        for flag in ["--json", "--html"] {
+            for report in [&film, &dir.join(".").join("film.mov"), &sym, &hard] {
+                let args = ["preflight".as_ref(), "check".as_ref(), film.as_os_str()];
+                let args = args.into_iter().chain([flag.as_ref(), report.as_os_str()]);
+                let err = run(Cli::try_parse_from(args).unwrap().command).unwrap_err();
+                assert!(err.to_string().contains("is the film itself"), "{err:#}");
+            }
+        }
+        assert_eq!(std::fs::read(&film).unwrap(), b"the only copy");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn cli_definition_is_valid() {
