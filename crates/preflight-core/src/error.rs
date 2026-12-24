@@ -30,9 +30,6 @@ pub enum Error {
     #[error("unknown preset {0}: run `preflight presets` to list the bundled ones")]
     UnknownPreset(String),
 
-    #[error("{0} has no audio stream")]
-    NoAudio(String),
-
     #[error("audio stream {requested} doesn't exist: the file has {available}")]
     AudioStreamOutOfRange { requested: usize, available: usize },
 

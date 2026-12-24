@@ -31,8 +31,8 @@ The fixes it can make:
 
 - loudness to the festival's target, with a limiter only if peaks need it
 - true peaks over the limit
-- sample rate, compressed audio to uncompressed PCM, missing channel labels,
-  mono to stereo, 5.1 down to stereo
+- sample rate, compressed audio to uncompressed PCM (or AAC if the preset
+  asks for it), missing channel labels, mono to stereo, 5.1 down to stereo
 - a silent left or right channel, filled from the other side
 - a mix that leans to one side all the way through: the quieter side is
   turned up to match, with a limiter only if that pushes peaks over. If the
@@ -133,10 +133,12 @@ number (most don't publish loudness), the preset says what we assumed.
 ```
 crates/preflight-core   library: probe → one read of the film → analysers →
                         rules → report, plus pipeline (the whole check), fix,
-                        guides, preview
+                        guides, preview. rules/ has a file per family of
+                        checks and fix/ one per part of the job
 crates/preflight-cli    preflight check | fix | convert | probe | presets
 app/                    the desktop app (Tauri 2): src-tauri/ and a plain
-                        HTML/CSS/JS ui/ with no build step
+                        HTML/CSS/JS ui/ with no build step. its scripts share
+                        one scope and load in the order index.html lists
 .githooks/              the pre-commit file size check and its baseline
 docs/adr/               decisions that need more than a local comment
 ```
@@ -192,6 +194,10 @@ preflight fix film.mov --preset online-screener --video hevc --file-type mp4
 preflight convert master.mov --video hevc --estimate        # what it would come to
 preflight convert master.mov --video hevc --out-dir ~/Screeners
 ```
+
+`check` also takes `--json report.json`, `--no-picture` to skip the picture
+checks, and `--audio-stream 1` to listen to another sound track, counting
+from 0. `preflight <command> --help` lists every option.
 
 `--video` takes auto, prores-hq, prores, prores-lt, dnxhr-hq, h264 or hevc,
 `--quality` best, high or smaller (H.264 and H.265), `--sound` auto, pcm or

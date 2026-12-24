@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// report layer turns them into timecodes with the video frame rate
 pub type Seconds = f64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct TimeRange {
     pub start: Seconds,
     pub end: Seconds,
@@ -23,7 +23,7 @@ impl TimeRange {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FrameRate {
     pub num: u32,
     pub den: u32,
@@ -46,7 +46,7 @@ impl fmt::Display for FrameRate {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FileFacts {
     pub path: PathBuf,
     /// ffprobe format_name, e.g. "mov,mp4,m4a,3gp,3g2,mj2"
@@ -61,20 +61,24 @@ pub struct FileFacts {
     pub audio: Vec<AudioFacts>,
     /// whether a MOV or MP4 can start from an incomplete download.
     /// None for other containers or unreadable boxes
-    #[serde(default)]
     pub fast_start: Option<bool>,
-    #[serde(default)]
     pub subtitles: Vec<SubtitleFacts>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl FileFacts {
+    pub(crate) fn audio_track(&self, audio_index: usize) -> Option<&AudioFacts> {
+        self.audio.iter().find(|s| s.audio_index == audio_index)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct SubtitleFacts {
     pub stream_index: usize,
     pub codec: String,
     pub language: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct VideoFacts {
     pub stream_index: usize,
     pub codec: String,
@@ -99,11 +103,8 @@ pub struct VideoFacts {
     pub bit_rate: Option<u64>,
     /// degrees a player turns the picture to show it (phones store video
     /// sideways and set this); None when it isn't turned
-    #[serde(default)]
     pub rotation: Option<i32>,
-    #[serde(default)]
     pub start_time: Option<Seconds>,
-    #[serde(default)]
     pub closed_captions: bool,
 }
 
@@ -125,7 +126,7 @@ pub fn is_untagged(tag: Option<&str>) -> bool {
     )
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct AudioFacts {
     pub stream_index: usize,
     /// position among the audio streams, what `-map 0:a:N` wants
@@ -139,11 +140,10 @@ pub struct AudioFacts {
     pub bits_per_sample: Option<u16>,
     pub bit_rate: Option<u64>,
     pub duration: Option<Seconds>,
-    #[serde(default)]
     pub start_time: Option<Seconds>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Info,
@@ -257,7 +257,7 @@ impl CheckId {
     ];
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Finding {
     pub check: CheckId,
     pub severity: Severity,
@@ -269,7 +269,7 @@ pub struct Finding {
     pub ranges: Vec<TimeRange>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
     Pass,

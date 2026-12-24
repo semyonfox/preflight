@@ -1,0 +1,94 @@
+"use strict";
+
+const EDITORS = [
+  { id: "resolve", name: "DaVinci Resolve" },
+  { id: "premiere", name: "Premiere Pro" },
+  { id: "finalcut", name: "Final Cut Pro" },
+  { id: "capcut", name: "CapCut" },
+  { id: "other", name: "Something else" },
+];
+
+const VIDEO_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "mkv", "avi", "webm"];
+
+const api = window.__TAURI__ ? tauriApi() : window.PreflightDev.api;
+
+// how fixed copies are written; field names match fix::Output in the core
+const OUTPUT_DEFAULT = { video: "auto", quality: "high", sound: "auto", file_type: "auto", folder: null };
+
+function loadOutput() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("preflight.output") || "{}");
+    return { ...OUTPUT_DEFAULT, ...saved };
+  } catch {
+    return { ...OUTPUT_DEFAULT };
+  }
+}
+
+const state = {
+  presets: [],
+  preset: localStorage.getItem("preflight.preset") || "festival-master",
+  editor: localStorage.getItem("preflight.editor") || "resolve",
+  path: null,
+  outcome: null,
+  fixedFrom: null,
+  converted: false,
+  making: null,
+  output: loadOutput(),
+  gpu: localStorage.getItem("preflight.gpu") !== "off",
+  // the shell outlives a webview reload, so the sequence does too
+  attempt: Number(sessionStorage.getItem("preflight.attempt")) || 0,
+};
+
+const $ = (sel) => document.querySelector(sel);
+
+function tauriApi() {
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+  return {
+    presets: () => invoke("presets"),
+    check: (path, preset, output, gpu, attempt) => invoke("check", { path, preset, output, gpu, attempt }),
+    replan: (preset, output) => invoke("replan", { preset, output }),
+    fix: (path, preset, fixes, output, gpu, attempt) => invoke("fix", { path, preset, fixes, output, gpu, attempt }),
+    cancel: (attempt) => invoke("cancel", { attempt }),
+    frame: (path, seconds) => invoke("frame", { path, seconds }),
+    snippet: (path, seconds) => invoke("snippet", { path, seconds }),
+    reveal: (path) => invoke("reveal", { path }),
+    saveReport: () => invoke("save_report"),
+    sizeCheck: (preset, fixes, output) => invoke("size_check", { preset, fixes, output }),
+    estimate: (preset, fixes, output, gpu) => invoke("estimate", { preset, fixes, output, gpu }),
+    convertPath: (output) => invoke("convert_path", { output }),
+    stopEstimating: () => invoke("stop_estimating"),
+    openedFile: () => invoke("opened_file"),
+    onProgress: (fn) => listen("progress", (e) => fn(e.payload)),
+    onFirstLook: (fn) => listen("first-look", (e) => fn(e.payload)),
+    // macOS hands "open with" films over while the app is running
+    onOpened: (fn) => listen("opened", (e) => fn(e.payload)),
+    pickFile: () =>
+      window.__TAURI__.dialog.open({
+        multiple: false,
+        directory: false,
+        // gtk's patterns are case-sensitive, and cameras write .MOV
+        filters: [{ name: "Video", extensions: VIDEO_EXTENSIONS.flatMap((e) => [e, e.toUpperCase()]) }],
+      }),
+    pickFolder: () => window.__TAURI__.dialog.open({ multiple: false, directory: true }),
+    onDrop: (handlers) =>
+      window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
+        const p = e.payload;
+        if (p.type === "enter" || p.type === "over") handlers.over();
+        else if (p.type === "leave") handlers.leave();
+        else if (p.type === "drop") handlers.drop(p.paths || []);
+      }),
+  };
+}
+
+// `focus` is what keyboard and screen-reader users land on, so they hear
+// where they are instead of starting again from the top
+function show(id, focus) {
+  for (const s of document.querySelectorAll(".screen")) s.toggleAttribute("data-active", s.id === id);
+  window.scrollTo(0, 0);
+  if (focus) $(focus).focus({ preventScroll: true });
+}
+
+function baseName(path) {
+  return String(path).split(/[\\/]/).pop();
+}

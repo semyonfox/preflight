@@ -27,9 +27,7 @@ pub struct LevelsStats {
     pub out_of_range: Vec<TimeRange>,
     /// the same, below black only and above white only, so a finding about
     /// one side lists only that side's shots
-    #[serde(default)]
     pub below_ranges: Vec<TimeRange>,
-    #[serde(default)]
     pub above_ranges: Vec<TimeRange>,
     /// darkest robust frame minimum across the film (1st percentile)
     pub darkest: u8,

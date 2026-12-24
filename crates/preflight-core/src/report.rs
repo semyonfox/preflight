@@ -85,7 +85,7 @@ impl Report {
         let stream = self
             .audio
             .as_ref()
-            .and_then(|a| f.audio.iter().find(|s| s.audio_index == a.audio_index))
+            .and_then(|a| f.audio_track(a.audio_index))
             .or(f.audio.first());
         if let Some(a) = stream {
             parts.push(format!("{} {} Hz", audio_layout(a), a.sample_rate));

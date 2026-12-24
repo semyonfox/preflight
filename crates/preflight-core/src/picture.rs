@@ -35,9 +35,7 @@ pub struct Damage {
     /// the container says data is missing: a copy or export that stopped
     pub partial_file: bool,
     /// the sound decoder's incidents, counted the same way
-    #[serde(default)]
     pub sound_errors: u64,
-    #[serde(default)]
     pub sound_at: Vec<Seconds>,
     pub examples: Vec<String>,
 }
