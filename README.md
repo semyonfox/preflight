@@ -209,7 +209,8 @@ Ctrl-C stops a check or fix and removes its partial files.
 Timecodes count from 00:00:00:00, and at 29.97 and 59.94 they're
 drop-frame (00:01:00;02), the way Premiere and Final Cut number those
 timelines. On Linux, ffmpeg is stopped if Preflight itself crashes or is
-killed, and the next fix in that folder removes what it left half-written.
+killed, and the next fix in that folder on the same machine removes what it
+left half-written.
 
 Exit codes: 0 ready, 1 have a look, 2 not yet, 3 error.
 

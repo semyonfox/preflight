@@ -1,3 +1,4 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -9,20 +10,39 @@ use super::names::free_path;
 /// windows, or the app and the command line) must not write into one file
 pub(super) fn run_tag() -> String {
     static N: AtomicU64 = AtomicU64::new(0);
-    format!(
+    let run = format!(
         "{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
-    )
+    );
+    match pid_space() {
+        Some(space) => format!("{space}-{run}"),
+        None => run,
+    }
+}
+
+/// where this run's process id means something: this machine and, in a
+/// container, this container. hashed because the machine id is private
+pub(super) fn pid_space() -> Option<String> {
+    let machine = std::fs::read_to_string("/etc/machine-id").ok()?;
+    let machine = Some(machine.trim()).filter(|m| m.len() == 32)?;
+    let namespace = std::fs::read_link("/proc/self/ns/pid").ok()?;
+    let mut hash = DefaultHasher::new();
+    (machine, namespace).hash(&mut hash);
+    Some(format!("{:08x}", hash.finish() as u32))
 }
 
 /// partial copies and kept sound left beside the output by a run that
 /// died before it could clean up (a crash, a killed process, the power):
-/// hidden, and up to several GB each. a name carries its run's process id,
-/// so one whose process is gone is safe to remove. only linux can tell
-/// which processes are alive without another dependency, so elsewhere
-/// nothing is removed
+/// hidden, and up to several GB each. a name carries its run's process id
+/// and where that id counts, so one from here whose process is gone is safe
+/// to remove. on a shared folder the rest may still be being written by
+/// another machine. only linux can tell which processes are alive without
+/// another dependency, so elsewhere nothing is removed
 pub(super) fn sweep_stale_partials(dir: &Path) {
+    let Some(space) = pid_space() else {
+        return;
+    };
     let dir = if dir.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -33,32 +53,28 @@ pub(super) fn sweep_stale_partials(dir: &Path) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if let Some(pid) = name.to_str().and_then(partial_owner)
-            && !process_alive(pid)
+        if let Some(pid) = name.to_str().and_then(|n| partial_owner(n, &space))
+            && !Path::new("/proc").join(pid.to_string()).exists()
         {
             let _ = std::fs::remove_file(entry.path());
         }
     }
 }
 
-/// the process id in a partial or kept-sound name: ".<name>.<pid>-<n>.
-/// partial.<ext>" or ".<stem>.<pid>-<n>.sound.partial.f32"
-pub(super) fn partial_owner(name: &str) -> Option<u32> {
+/// the process id in a partial or kept-sound name from `space`:
+/// ".<name>.<space>-<pid>-<n>.partial.<ext>" or
+/// ".<stem>.<space>-<pid>-<n>.sound.partial.f32"
+pub(super) fn partial_owner(name: &str, space: &str) -> Option<u32> {
     let rest = name.strip_prefix('.')?;
     let (before, _) = rest.rsplit_once(".partial.")?;
     let before = before.strip_suffix(".sound").unwrap_or(before);
     let (_, tag) = before.rsplit_once('.')?;
-    let (pid, n) = tag.split_once('-')?;
+    let (pid, n) = tag
+        .strip_prefix(space)?
+        .strip_prefix('-')?
+        .split_once('-')?;
     n.parse::<u64>().ok()?;
     pid.parse().ok()
-}
-
-fn process_alive(pid: u32) -> bool {
-    if cfg!(target_os = "linux") {
-        Path::new("/proc").join(pid.to_string()).exists()
-    } else {
-        true
-    }
 }
 
 pub(super) fn partial_path(out: &Path) -> PathBuf {

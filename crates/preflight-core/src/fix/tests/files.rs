@@ -6,7 +6,7 @@ use std::thread;
 use crate::fix::level::shaped_path;
 use crate::fix::names::{base_stem, convert_path, free_path};
 use crate::fix::publish::{
-    claim_and_rename, move_into_place, partial_owner, partial_path, rename_new,
+    claim_and_rename, move_into_place, partial_owner, partial_path, pid_space, rename_new,
     sweep_stale_partials,
 };
 
@@ -150,34 +150,43 @@ fn one_writer_wins_a_name_on_a_drive_without_hard_links() {
 
 #[test]
 fn partial_names_give_their_owner_away() {
-    let p = partial_path(Path::new("/films/Night - fixed.mov"));
-    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    assert_eq!(partial_owner(name), Some(std::process::id()));
-    let s = shaped_path(Path::new("/films/Night - fixed.mov"));
-    let name = s.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    assert_eq!(partial_owner(name), Some(std::process::id()));
+    if let Some(here) = pid_space() {
+        let p = partial_path(Path::new("/films/Night - fixed.mov"));
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        assert_eq!(partial_owner(name, &here), Some(std::process::id()));
+        let s = shaped_path(Path::new("/films/Night - fixed.mov"));
+        let name = s.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        assert_eq!(partial_owner(name, &here), Some(std::process::id()));
+    }
     // a film that merely has the word in its name isn't ours
-    assert_eq!(partial_owner("Night.partial.mov"), None);
-    assert_eq!(partial_owner(".Night.partial.mov"), None);
-    assert_eq!(partial_owner(".Night - fixed.mov.12-x.partial.mov"), None);
+    let owner = |name| partial_owner(name, "0a1b2c3d");
+    assert_eq!(owner("Night.partial.mov"), None);
+    assert_eq!(owner(".Night.partial.mov"), None);
+    assert_eq!(owner(".Night - fixed.mov.0a1b2c3d-12-x.partial.mov"), None);
 }
 
 #[test]
 fn partials_of_dead_runs_are_swept_and_live_ones_kept() {
     let dir = crate::tools::test_scratch("sweep");
     std::fs::create_dir_all(&dir).unwrap();
+    let here = pid_space();
+    let space = here.as_deref().unwrap_or("0a1b2c3d");
     // no process has this id: the kernel's limit is lower
-    let dead = dir.join(".Night - fixed.mov.4294967-0.partial.mov");
-    let dead_sound = dir.join(".Night - fixed.4294967-1.sound.partial.f32");
+    let dead = dir.join(format!(".Night - fixed.mov.{space}-4294967-0.partial.mov"));
+    let dead_sound = dir.join(format!(
+        ".Night - fixed.{space}-4294967-1.sound.partial.f32"
+    ));
+    // another machine's, on a shared folder: only it knows if it's alive
+    let theirs = dir.join(".Night - fixed.mov.0badc0de-4294967-0.partial.mov");
     let ours = partial_path(&dir.join("Night - fixed.mov"));
     let film = dir.join("Night.mov");
-    for f in [&dead, &dead_sound, &ours, &film] {
+    for f in [&dead, &dead_sound, &theirs, &ours, &film] {
         std::fs::write(f, b"x").unwrap();
     }
     sweep_stale_partials(&dir);
-    if cfg!(target_os = "linux") {
+    if here.is_some() {
         assert!(!dead.exists() && !dead_sound.exists());
     }
-    assert!(ours.exists() && film.exists());
+    assert!(theirs.exists() && ours.exists() && film.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
