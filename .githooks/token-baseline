@@ -1,6 +1,5 @@
 app/src-tauri/src/main.rs
 app/ui/dev.js
-app/ui/style.css
 crates/preflight-cli/src/main.rs
 crates/preflight-core/guides.toml
 crates/preflight-core/src/audio/channels.rs
