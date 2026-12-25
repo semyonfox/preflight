@@ -12,19 +12,22 @@ const FRAME_WIDTH: u32 = 960;
 /// the jump on the input lands near the moment (on a keyframe, for
 /// MPEG-TS); the rest is decoded, so the frame is the one asked for
 const SEEK_RUN_UP: Seconds = 5.0;
+/// ffmpeg takes the first frame at or after the seek, so a time rounded up
+/// even slightly gives the frame after. less than any frame lasts
+const SEEK_SLACK: Seconds = 0.002;
 
 pub fn frame_jpeg(tools: &Tools, path: &Path, seconds: Seconds) -> Result<Vec<u8>> {
-    let t = clamp_time(seconds);
+    let t = clamp_time(seconds - SEEK_SLACK);
     let jump = (t - SEEK_RUN_UP).max(0.0);
     let out = run_checked(
         "ffmpeg",
         tools::command(&tools.ffmpeg)
             .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-ss"])
-            .arg(format!("{jump:.3}"))
+            .arg(format!("{jump:.6}"))
             .arg("-i")
             .arg(tools::media_path(path))
             .arg("-ss")
-            .arg(format!("{:.3}", t - jump))
+            .arg(format!("{:.6}", t - jump))
             .args([
                 "-map",
                 "0:V:0",

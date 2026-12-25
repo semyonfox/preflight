@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Preflight</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="result.css">
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -69,28 +70,30 @@
 </main>
 
 <main id="screen-result" class="screen">
-  <section class="verdict">
-    <div id="stamp" class="stamp"></div>
-    <div class="verdict-text">
-      <p class="verdict-file"><span id="verdict-file"></span> · checked for
-        <select id="verdict-preset" class="preset-switch" aria-label="Check against another destination"></select>
-        · steps for
-        <select id="verdict-editor" class="preset-switch" aria-label="Show the steps for another editing app"></select>
-      </p>
-      <h1 id="verdict-line" class="verdict-line" tabindex="-1"></h1>
-      <p id="verdict-sub" class="verdict-sub"></p>
-      <div class="verdict-actions">
-        <button id="fix-open" class="btn primary" type="button" hidden>Fix it for me</button>
-        <button id="again" class="btn ghost" type="button">Check another film</button>
-        <button id="save-report" class="btn ghost" type="button">Save report</button>
-        <button id="convert-open" class="btn ghost" type="button">Make a copy as…</button>
-      </div>
-    </div>
+  <section>
+    <p class="verdict-file"><span id="verdict-file" class="film-name"></span>
+      <span>checked for <select id="verdict-preset" class="preset-switch" aria-label="Check against another destination"></select></span>
+      <span>steps for <select id="verdict-editor" class="preset-switch" aria-label="Show the steps for another editing app"></select></span>
+    </p>
+    <h1 id="verdict-line" class="verdict-line" tabindex="-1"></h1>
+    <p id="verdict-sub" class="verdict-sub"></p>
+    <button id="fix-open" class="btn primary" type="button" hidden>Fix it for me</button>
   </section>
 
-  <section id="fixed-banner" class="fixed-banner" hidden></section>
+  <section id="fixed-banner" class="fixed-banner" tabindex="-1" hidden></section>
 
-  <section id="findings" class="findings"></section>
+  <nav id="film-bar" class="film-bar" aria-label="Where in the film" hidden>
+    <div id="film-strip" class="film-strip"></div>
+    <div class="film-ends" aria-hidden="true"><span>start</span><span id="film-length"></span><span>end</span></div>
+  </nav>
+
+  <section id="findings"></section>
+
+  <div class="result-foot">
+    <button id="save-report" class="btn ghost" type="button">Save report</button>
+    <button id="convert-open" class="btn ghost" type="button">Make a copy as…</button>
+    <button id="again" class="btn ghost" type="button">Check another film</button>
+  </div>
 
   <details class="details">
     <summary>Technical details</summary>
@@ -225,27 +228,45 @@
   </form>
 </dialog>
 
-<template id="t-finding">
+<template id="t-row">
   <article class="finding">
-    <header class="finding-head">
-      <span class="finding-mark" aria-hidden="true"></span>
-      <h3 class="finding-title"></h3>
-      <span class="finding-fixable" hidden>Fix can do this</span>
-    </header>
-    <p class="finding-detail"></p>
-    <p class="finding-why"></p>
-    <div class="finding-times"></div>
-    <details class="howto">
-      <summary></summary>
-      <ol class="howto-steps"></ol>
-    </details>
+    <button class="finding-row" type="button">
+      <span class="picture"></span>
+      <span>
+        <span class="finding-title"></span>
+        <span class="finding-brief"></span>
+      </span>
+      <span class="finding-more">Show me</span>
+    </button>
   </article>
 </template>
 
+<template id="t-open">
+  <article class="finding" data-open>
+    <div class="finding-look" hidden>
+      <div class="picture"></div>
+      <div class="around" hidden></div>
+    </div>
+    <div>
+      <h3 class="finding-title" tabindex="-1"></h3>
+      <p class="finding-detail"></p>
+      <p class="finding-why"></p>
+      <h4 class="finding-do">What to do</h4>
+      <ol class="finding-steps"></ol>
+      <div class="finding-times" role="group" aria-label="Moments"></div>
+      <div class="finding-actions"></div>
+    </div>
+  </article>
+</template>
+
+<script src="dev-film.js"></script>
 <script src="dev.js"></script>
 <script src="state.js"></script>
 <script src="errors.js"></script>
 <script src="progress.js"></script>
+<script src="purpose.js"></script>
+<script src="pictures.js"></script>
+<script src="findings.js"></script>
 <script src="result.js"></script>
 <script src="spec.js"></script>
 <script src="copies.js"></script>

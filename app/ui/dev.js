@@ -4,6 +4,7 @@
   if (window.__TAURI__) return;
 
   const params = new URLSearchParams(location.search);
+  const film = window.PreflightDevFilm;
   const wanted = params.get("verdict") || "fail";
   const listeners = [];
   const lookers = [];
@@ -151,8 +152,11 @@
     { id: "fast-start", title: "Let it play straight away online", description: "Moves the file's index to the front. Takes seconds, and picture and sound are copied exactly.", slow: false, checks: ["fast-start"], recommended: false, any: true },
   ];
 
+  findings.warn.push(...film.findings);
+
   // the range starts used above, at 25 fps
   const AT = {
+    ...film.timecodes,
     0: "00:00:00:00",
     130: "00:02:10:00",
     252.3: "00:04:12:08",
@@ -267,6 +271,7 @@
   }
 
   const GUIDES = {
+    ...film.guides,
     loudness: {
       resolve: ["Easiest: click Fix here. It adjusts the whole mix to the target and leaves the picture untouched.", "By hand: Project Settings > Fairlight, set Target Loudness Level to the target we show, then play the film on the Fairlight page and watch the Loudness meter's Integrated value."],
       other: ["Click Fix here, or use your app's loudness meter to bring the whole film to the target we show."],
@@ -354,10 +359,6 @@
     });
   }
 
-  const tinyFrame =
-    "data:image/svg+xml;utf8," +
-    encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><rect width='16' height='9' fill='#334'/><circle cx='11' cy='3' r='1.4' fill='#dca'/><rect y='6' width='16' height='3' fill='#223'/></svg>");
-
   window.PreflightDev = {
     api: {
       presets: async () => presets,
@@ -415,7 +416,7 @@
       },
       pickFolder: async () => "/home/you/Films/Fixed copies",
       cancel: async (attempt) => { if (attempt >= latest) cancelled.add(attempt); },
-      frame: async () => tinyFrame,
+      frame: async (path, seconds) => film.frame(seconds),
       snippet: async () => "",
       reveal: async () => {},
       openedFile: async () => params.get("open"),

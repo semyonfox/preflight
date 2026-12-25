@@ -14,11 +14,16 @@ Working title.
    on its projector.
 3. Pick the app you edited in, so the how-to steps match your menus.
 
-You get one of three answers, **Ready to send**, **Have a look** or
-**Not yet**, followed by a card for each problem. Each card says what we
-measured, why a festival would care, and how to fix it in DaVinci Resolve,
-Premiere Pro, Final Cut Pro, CapCut or any other app. Click a timecode to see
-that frame and hear the few seconds around it.
+The top line says how many things to fix before you send it, and how many are
+only worth a look. Under it is the whole film as a strip, with a mark at each
+problem. The worst come first, and the first one is open. An open card shows
+the frame, the ones just before and after, what we measured, why a festival
+would care, and how to fix it in DaVinci Resolve, Premiere Pro, Final Cut Pro,
+CapCut or any other app. **See and hear it** plays the few seconds around it.
+
+If something worth a look is meant to be there, say **It's on purpose** and it
+moves off the list. Preflight remembers that for the film. If an export moves
+the problem, it comes back. The saved report still lists it.
 
 When a newer check or fix starts, it stops the previous one. Only the
 latest run can update the progress or result shown in the window.
