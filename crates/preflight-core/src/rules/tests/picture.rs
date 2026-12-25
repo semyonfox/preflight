@@ -88,6 +88,10 @@ fn a_short_gap_warns_whether_or_not_the_sound_stops() {
     assert_eq!(black[0].ranges, vec![short(200.0)]);
     assert_eq!(black[1].title, "Gap in the timeline");
     assert_eq!(black[1].ranges, vec![short(400.0)]);
+    assert!(
+        of(&out, CheckId::Dropouts).is_empty(),
+        "one fault, one card"
+    );
 
     m.short_black = (0..6).map(|i| short(100.0 + f64::from(i))).collect();
     let out = picture_only(&master_facts(), &master(), &with_motion(m));

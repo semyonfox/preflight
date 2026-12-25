@@ -1,10 +1,12 @@
 use crate::audio::AudioAnalysis;
 use crate::audio::clipping::{ClipKind, ClipRegion};
 use crate::audio::dropouts::{Dropout, DropoutKind};
+use crate::picture::PictureAnalysis;
 use crate::types::{CheckId, Finding, FrameRate, Seconds, Severity, TimeRange, timecode};
 
 use super::finding;
 use super::leader::LEADER_GAP;
+use super::stills::silent_in_black;
 use super::text::{channel_label, channel_phrase, fmt_duration, fmt_range, or_list, plural};
 
 const CLIP_FAIL_SAMPLES: u64 = 100;
@@ -102,7 +104,12 @@ fn worst_event<'a>(events: &[&'a Dropout], key: fn(&Dropout) -> f64) -> Option<&
         .reduce(|best, e| if key(e) > key(best) { e } else { best })
 }
 
-pub(super) fn dropouts(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>) {
+pub(super) fn dropouts(
+    a: &AudioAnalysis,
+    picture: Option<&PictureAnalysis>,
+    fps: Option<FrameRate>,
+    out: &mut Vec<Finding>,
+) {
     let body: Vec<&Dropout> =
         a.dropouts
             .events
@@ -124,6 +131,7 @@ pub(super) fn dropouts(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<
         body.iter()
             .copied()
             .filter(|e| e.kind == DropoutKind::DigitalSilence && keep(e.range.duration()))
+            .filter(|e| !picture.is_some_and(|p| silent_in_black(p, &e.range)))
             .collect()
     };
     let gaps = silences(|d| (SILENCE_GAP_MIN - EPSILON..=SILENCE_GAP_MAX).contains(&d));

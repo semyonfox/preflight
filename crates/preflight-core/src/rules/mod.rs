@@ -109,7 +109,7 @@ pub fn evaluate(
         balance(a, &mut out);
         one_sided(a, fps, &mut out);
         surround(a, &mut out);
-        dropouts(a, fps, &mut out);
+        dropouts(a, picture, fps, &mut out);
         av_length(facts, a, &mut out);
         hum(a, &mut out);
         dc_offset(a, &mut out);
