@@ -80,7 +80,7 @@
   "crates/preflight-core/src/rules/motion.rs": 8,
   "crates/preflight-core/src/rules/scan.rs": 8,
   "crates/preflight-core/src/rules/sound_faults.rs": 11,
-  "crates/preflight-core/src/rules/stills.rs": 12,
+  "crates/preflight-core/src/rules/stills.rs": 13,
   "crates/preflight-core/src/rules/tests/channels.rs": 10,
   "crates/preflight-core/src/rules/tests/colour.rs": 1,
   "crates/preflight-core/src/rules/tests/delivery.rs": 2,
