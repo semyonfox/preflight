@@ -105,6 +105,9 @@ body {
   border-radius: 6px;
 }
 
+/* text we move focus to for screen readers, a ring makes it look like a field */
+[tabindex="-1"]:focus-visible { outline: none; }
+
 .masthead {
   position: relative;
   z-index: 1;

@@ -1,11 +1,14 @@
 .verdict-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
   margin: 0;
   font-family: var(--mono);
   font-size: 13px;
   color: var(--ink-faint);
   overflow-wrap: anywhere;
 }
-.switch { display: inline-block; }
 .preset-switch {
   font: inherit;
   color: var(--ink-soft);
@@ -134,12 +137,11 @@
   aspect-ratio: 16 / 9;
   border-radius: 8px;
   overflow: hidden;
-  background: #111;
-  color: #aaa;
+  background: var(--stock-deep);
+  color: var(--ink-soft);
   font-size: 13px;
 }
-.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.picture[data-icon] { background: var(--stock-deep); color: var(--ink-soft); }
+.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #111; }
 .picture svg { width: 40px; height: 40px; }
 
 .finding[data-open] { padding: 18px; box-shadow: 0 10px 26px rgba(0,0,0,0.1); }
@@ -154,7 +156,7 @@
 .finding-detail { margin: 8px 0 6px; }
 .finding-why { margin: 0; color: var(--ink-soft); font-size: 15px; }
 .finding-do { margin: 14px 0 0; font-size: 15px; font-weight: 650; }
-.finding-steps { margin: 4px 0 0; padding-left: 22px; }
+.finding-steps { margin: 4px 0 0; padding-left: 30px; }
 .finding-steps li { margin: 4px 0; }
 .finding-steps li::marker { font-family: var(--mono); color: var(--ink-faint); }
 .finding-times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }

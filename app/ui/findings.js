@@ -136,7 +136,6 @@ function closedCard(item) {
   if (moments.length && item.group !== "info" && state.outcome.report.file.video) {
     pictures.fill(picture, moments[0].start, "");
   } else {
-    picture.dataset.icon = "";
     picture.append(icon(finding));
   }
   node.querySelector(".finding-title").textContent = finding.title;

@@ -17,9 +17,9 @@ function renderHeadline(items) {
     const covered = fails.filter((i) => i.fixable).length;
     const help =
       covered === fails.length
-        ? "Fix it for me can sort this out."
+        ? "“Fix it for me” can sort this out."
         : covered
-          ? "Fix it for me can sort some of it, and each card says how to do the rest."
+          ? "“Fix it for me” can sort some of it, and each card says how to do the rest."
           : "Each card says how to do it in your editor.";
     sub = warns ? `And ${count(warns).toLowerCase()} worth a look. ${help}` : help;
   } else if (warns) {
