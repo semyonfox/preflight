@@ -6,7 +6,7 @@ use crate::types::{CheckId, Finding, FrameRate, Seconds, Severity, TimeRange, ti
 
 use super::finding;
 use super::leader::LEADER_GAP;
-use super::stills::silent_in_black;
+use super::stills::is_silent_gap;
 use super::text::{channel_label, channel_phrase, fmt_duration, fmt_range, or_list, plural};
 
 const CLIP_FAIL_SAMPLES: u64 = 100;
@@ -131,7 +131,7 @@ pub(super) fn dropouts(
         body.iter()
             .copied()
             .filter(|e| e.kind == DropoutKind::DigitalSilence && keep(e.range.duration()))
-            .filter(|e| !picture.is_some_and(|p| silent_in_black(p, &e.range)))
+            .filter(|e| !picture.is_some_and(|p| is_silent_gap(p, &e.range)))
             .collect()
     };
     let gaps = silences(|d| (SILENCE_GAP_MIN - EPSILON..=SILENCE_GAP_MAX).contains(&d));

@@ -17,12 +17,13 @@ pub(super) fn in_body(r: &TimeRange, duration: Seconds) -> bool {
 /// more short cuts to black than this is a style (trailers, title sequences)
 const BLINK_STYLE: usize = 5;
 
-/// silence that black_frames already reports as a gap in the timeline
-pub(super) fn silent_in_black(p: &PictureAnalysis, silence: &TimeRange) -> bool {
+/// silence and black over the same stretch are one gap, and black_frames
+/// reports it. a short hole inside a longer black is its own fault
+pub(super) fn is_silent_gap(p: &PictureAnalysis, silence: &TimeRange) -> bool {
     p.black
         .iter()
         .chain(p.motion.iter().flat_map(|m| &m.short_black))
-        .any(|b| overlap(b, silence) > silence.duration() * 0.5)
+        .any(|b| overlap(b, silence) > b.duration().max(silence.duration()) * 0.5)
 }
 
 /// black and silent at the same time is what an empty stretch of timeline
