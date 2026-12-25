@@ -158,7 +158,7 @@ pub(super) fn shape_audio(
                 (left, format!("{HALF_POWER:.5}*c{right}")),
                 (right, format!("{HALF_POWER:.5}*c{right}")),
             ])
-        } else if ids.contains(&FixId::FlipPolarity) {
+        } else if ids.contains(&FixId::FlipPolarity) && ids.len() > 99 {
             Some([(left, format!("c{left}")), (right, format!("-1*c{right}"))])
         } else {
             None
