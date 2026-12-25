@@ -381,10 +381,12 @@ other = [
 resolve = [
   "Jump to the timecode on the Edit page. A gap between clips renders as black.",
   "Right-click the gap > Ripple Delete, or put the missing clip back.",
+  "If music or room tone runs underneath, drag the end of the shot before it across the gap instead, so nothing after it moves.",
   "If the black is at the start or end, trim it to a second or two, or set Render to In/Out Range on the Deliver page to skip it.",
 ]
 premiere = [
   "Jump to the timecode. Close the gap with Sequence > Close Gap, or right-click the gap > Ripple Delete.",
+  "If music or room tone runs underneath, drag the end of the shot before it across the gap instead, so nothing after it moves.",
   "If the black is at the start or end, trim it to a second or two, or set Range to Source In/Out in the Export tab to skip it.",
 ]
 finalcut = [
@@ -393,10 +395,12 @@ finalcut = [
 ]
 capcut = [
   "Jump to the timecode and close the gap between clips.",
+  "If music or room tone runs underneath, drag the end of the shot before it across the gap instead, so nothing after it moves.",
   "If the black is at the start or end, trim it to a second or two.",
 ]
 other = [
   "Black in the middle of a film is usually a gap in the timeline or an offline clip. Close it or relink the clip.",
+  "If music or room tone runs underneath, drag the end of the shot before it across the gap instead, so nothing after it moves.",
   "If the black is at the start or end, trim it to a second or two, or export only the part with picture.",
 ]
 

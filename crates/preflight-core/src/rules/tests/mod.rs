@@ -343,6 +343,7 @@ fn motion_stats() -> crate::motion::MotionStats {
         frames: 14_400,
         stray_frames: vec![],
         stray_count: 0,
+        short_black: vec![],
         moving_frames: 10_000,
         repeated_frames: 0,
         repeat_every: None,

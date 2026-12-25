@@ -68,6 +68,33 @@ fn black_with_sound_is_a_fade_and_black_with_silence_is_a_gap() {
 }
 
 #[test]
+fn a_short_gap_warns_whether_or_not_the_sound_stops() {
+    let short = |t: f64| TimeRange::new(t, t + 0.25);
+    let mut m = motion_stats();
+    m.short_black = vec![short(1.0), short(200.0), short(400.0)];
+    let mut a = stereo_analysis();
+    a.dropouts.events = vec![Dropout {
+        range: short(400.0),
+        kind: DropoutKind::DigitalSilence,
+        depth_db: f64::INFINITY,
+        reference_db: -20.0,
+    }];
+    let p = with_motion(m.clone());
+    let out = evaluate(&master_facts(), &master(), Some(&a), Some(&p));
+    let black = of(&out, CheckId::BlackFrames);
+    assert_eq!(black.len(), 2, "{black:?}");
+    assert!(black.iter().all(|f| f.severity == Severity::Warn));
+    assert_eq!(black[0].title, "Short cut to black");
+    assert_eq!(black[0].ranges, vec![short(200.0)]);
+    assert_eq!(black[1].title, "Gap in the timeline");
+    assert_eq!(black[1].ranges, vec![short(400.0)]);
+
+    m.short_black = (0..6).map(|i| short(100.0 + f64::from(i))).collect();
+    let out = picture_only(&master_facts(), &master(), &with_motion(m));
+    assert_eq!(severities(&out, CheckId::BlackFrames), vec![Severity::Info]);
+}
+
+#[test]
 fn frozen_frames_rules() {
     let p = picture(
         vec![],
