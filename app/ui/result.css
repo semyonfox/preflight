@@ -46,6 +46,7 @@
   position: relative;
   height: 46px;
   border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--rule);
   background: #1f1b16 repeating-linear-gradient(90deg, transparent 0 39px, rgba(255,255,255,0.11) 39px 40px);
 }
 .film-mark {
