@@ -361,7 +361,7 @@ impl ChannelAnalyser {
         runs.into_iter()
             .filter_map(|(first, last, sum, n)| {
                 let range = self.window_range(first, last);
-                (range.duration() >= MIN_OUT_OF_PHASE_SECONDS - 1e-9).then(|| PhaseRange {
+                (range.duration() >= MIN_OUT_OF_PHASE_SECONDS - 1e-9).then_some(PhaseRange {
                     range,
                     correlation: sum / n as f64,
                 })
