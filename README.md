@@ -122,7 +122,8 @@ file but not the folder it's in, and it prints cleanly.
   label, a washed-out picture from levels converted twice, shots past legal
   black or white, hidden interlacing, variable frame rate, black and frozen
   frames away from head and tail (black with silence is called a timeline
-  gap, black with sound a fade), long black at the head or tail, sound and
+  gap, black with sound a fade), gaps as short as two frames where the
+  picture cuts straight to black and back, long black at the head or tail, sound and
   picture of different lengths, damaged frames, damaged sound and files
   that stop early, a still slate with no sound at the head,
   single stray frames left by a trim, stutter from footage stretched to

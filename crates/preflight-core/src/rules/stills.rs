@@ -14,6 +14,18 @@ pub(super) fn in_body(r: &TimeRange, duration: Seconds) -> bool {
     r.start > PICTURE_EDGE && r.end < duration - PICTURE_EDGE
 }
 
+/// more short cuts to black than this is a style (trailers, title sequences)
+const BLINK_STYLE: usize = 5;
+
+/// silence and black over the same stretch are one gap, and black_frames
+/// reports it. a short hole inside a longer black is its own fault
+pub(super) fn is_silent_gap(p: &PictureAnalysis, silence: &TimeRange) -> bool {
+    p.black
+        .iter()
+        .chain(p.motion.iter().flat_map(|m| &m.short_black))
+        .any(|b| overlap(b, silence) > b.duration().max(silence.duration()) * 0.5)
+}
+
 /// black and silent at the same time is what an empty stretch of timeline
 /// renders as; black with sound is a fade or a dark shot
 pub(super) fn black_frames(
@@ -26,9 +38,19 @@ pub(super) fn black_frames(
     let (body, edges): (Vec<TimeRange>, Vec<TimeRange>) =
         p.black.iter().partition(|r| in_body(r, duration));
     let silences = audio.map(digital_silences).unwrap_or_default();
-    let (gaps, fades): (Vec<TimeRange>, Vec<TimeRange>) = body
-        .into_iter()
-        .partition(|r| silences.iter().any(|s| overlap(r, s) > 0.0));
+    let silent = |r: &TimeRange| silences.iter().any(|s| overlap(r, s) > 0.0);
+    let (mut gaps, fades): (Vec<TimeRange>, Vec<TimeRange>) = body.into_iter().partition(&silent);
+    let (short_gaps, blinks): (Vec<TimeRange>, Vec<TimeRange>) = p
+        .motion
+        .iter()
+        .flat_map(|m| &m.short_black)
+        .copied()
+        .filter(|r| in_body(r, duration))
+        // half a second exactly can land on both sides
+        .filter(|r| !p.black.iter().any(|b| overlap(r, b) > 0.0))
+        .partition(&silent);
+    gaps.extend(short_gaps);
+    gaps.sort_by(|a, b| a.start.total_cmp(&b.start));
     if !gaps.is_empty() {
         out.push(finding(
             CheckId::BlackFrames,
@@ -43,6 +65,35 @@ pub(super) fn black_frames(
              and a cinema audience notices it.",
             Some("Close the gap or put the missing clip back at those timecodes.".into()),
             gaps,
+        ));
+    }
+    if !blinks.is_empty() {
+        let style = blinks.len() > BLINK_STYLE;
+        out.push(finding(
+            CheckId::BlackFrames,
+            if style { Severity::Info } else { Severity::Warn },
+            if style { "Lots of short cuts to black" } else { "Short cut to black" },
+            if style {
+                format!(
+                    "The picture cuts to black for under half a second {} times, for example at {}. With this many it looks deliberate.",
+                    blinks.len(),
+                    list_ranges(&blinks[..3], fps)
+                )
+            } else {
+                format!(
+                    "The picture cuts to black for under half a second, {}: {}.",
+                    plural(blinks.len(), "time", "times"),
+                    list_ranges(&blinks, fps)
+                )
+            },
+            "A small gap between two shots looks like this when music or room tone runs \
+             underneath, and an audience sees the picture blink. If you meant it, ignore this.",
+            Some(
+                "Click the timecode to see it. If it's a slip, drag the end of the shot before it \
+                 until it meets the next one."
+                    .into(),
+            ),
+            blinks,
         ));
     }
     if !fades.is_empty() {

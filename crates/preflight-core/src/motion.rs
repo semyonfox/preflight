@@ -19,6 +19,14 @@ const FLASH_NITS: f64 = 20.0;
 /// the display the brightness is worked out for
 const PEAK_NITS: f64 = 100.0;
 const FLASH_LIMIT: usize = 3;
+/// mean luma of an empty frame (16 in video range), with room for what an encoder leaves behind
+const BLACK_LUMA: f64 = 17.0;
+/// the change in and out of a gap, and how far it stands above the step next to
+/// it. a fade reaches black in even steps, a gap in one
+const GAP_EDGE: f64 = 4.0;
+const GAP_RATIO: f64 = 2.0;
+/// blackdetect in the picture graph reports anything longer
+const GAP_MAX: Seconds = 0.5;
 /// stray frames reported by time; past this they're counted, not listed
 const KEEP: usize = 50;
 
@@ -27,6 +35,8 @@ pub struct MotionStats {
     pub frames: u64,
     pub stray_frames: Vec<Seconds>,
     pub stray_count: usize,
+    /// two frames to half a second of black with a hard cut either side
+    pub short_black: Vec<TimeRange>,
     pub moving_frames: u64,
     pub repeated_frames: u64,
     pub repeat_every: Option<u32>,
@@ -90,12 +100,15 @@ impl MotionAnalyser {
         let flashing = flashing(&self.times, &self.luma);
         // a strobe holds each flash for a frame or two, which isn't a
         // repeat from a frame rate conversion; stray frames skip it too
-        let in_strobe = |i: usize| {
-            let t = f64::from(self.times[i]);
+        let in_strobe = |t: Seconds| {
             flashing
                 .iter()
                 .any(|f| t >= f.start - STROBE_MARGIN && t <= f.end + STROBE_MARGIN)
         };
+        let short_black = short_black(&self.times, &self.luma, &self.steps)
+            .into_iter()
+            .filter(|r| !in_strobe(r.start))
+            .collect();
         let motion = motion_steps(&self.steps);
         let mut moving = 0u64;
         let mut repeats: Vec<usize> = Vec::new();
@@ -117,7 +130,7 @@ impl MotionAnalyser {
                 && i > 1
                 && moves(before)
                 && moves(after)
-                && !in_strobe(i)
+                && !in_strobe(f64::from(self.times[i]))
             {
                 repeats.push(i);
             }
@@ -134,6 +147,7 @@ impl MotionAnalyser {
             frames: n as u64,
             stray_frames: stray,
             stray_count,
+            short_black,
             moving_frames: moving,
             repeated_frames: repeats.len() as u64,
             repeat_every,
@@ -141,6 +155,34 @@ impl MotionAnalyser {
             flashing,
         }
     }
+}
+
+fn short_black(times: &[f32], luma: &[f32], steps: &[f32]) -> Vec<TimeRange> {
+    let hard = |edge: usize, beside: usize| {
+        let step = f64::from(steps[edge]);
+        step >= GAP_EDGE && step >= GAP_RATIO * f64::from(steps[beside])
+    };
+    let mut out = Vec::new();
+    let mut start = 0;
+    for run in luma.chunk_by(|a, b| (f64::from(*a) <= BLACK_LUMA) == (f64::from(*b) <= BLACK_LUMA))
+    {
+        let end = start + run.len();
+        // one frame is a stray frame, and the first step compares with nothing
+        if f64::from(run[0]) <= BLACK_LUMA
+            && run.len() >= 2
+            && start >= 2
+            && end + 1 < steps.len()
+            && hard(start, start - 1)
+            && hard(end, end + 1)
+        {
+            let r = TimeRange::new(f64::from(times[start]), f64::from(times[end]));
+            if r.duration() <= GAP_MAX {
+                out.push(r);
+            }
+        }
+        start = end;
+    }
+    out
 }
 
 /// median step over WINDOW frames either side of each frame, leaving the
@@ -384,6 +426,40 @@ mod tests {
         let mut f = shot(96);
         f[40].0 = 220.0;
         assert!(run(&f).flashing.is_empty());
+    }
+
+    /// `len` black frames in a bright shot, with `fade` frames of fade either side
+    fn dip(len: usize, fade: usize) -> Vec<(f64, f64)> {
+        let ramp = (1..=fade).map(|k| 100.0 - 84.0 * k as f64 / (fade + 1) as f64);
+        let mut luma = vec![100.0; 50];
+        luma.extend(ramp.clone());
+        luma.extend(vec![16.0; len]);
+        luma.extend(ramp.rev());
+        luma.extend(vec![100.0; 50]);
+        let mut before = 100.0;
+        luma.into_iter()
+            .map(|l| {
+                let moving = if l > 16.0 { 3.0 } else { 0.0 };
+                let step = f64::max(moving, f64::abs(l - before));
+                before = l;
+                (l, step)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_short_gap_is_found_and_a_quick_fade_is_not() {
+        for len in [2, 6, 11] {
+            let s = run(&dip(len, 0));
+            assert_eq!(s.short_black.len(), 1, "{len} frames: {s:?}");
+            let r = s.short_black[0];
+            assert!((r.start - 50.0 / FPS).abs() < 1e-5, "{r:?}");
+            assert!((r.duration() - len as f64 / FPS).abs() < 1e-5, "{r:?}");
+        }
+        assert!(run(&dip(4, 3)).short_black.is_empty());
+        // a single frame is a stray frame, a second of black is blackdetect's
+        assert!(run(&dip(1, 0)).short_black.is_empty());
+        assert!(run(&dip(24, 0)).short_black.is_empty());
     }
 
     #[test]
