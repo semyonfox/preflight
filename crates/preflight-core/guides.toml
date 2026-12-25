@@ -207,29 +207,29 @@ other = [
 
 [loudness]
 resolve = [
-  "If the card says No measurable loudness, the sound didn't make it into the export. On the Deliver page open the Audio tab, tick Export Audio and check it uses your main bus.",
-  "Otherwise the easiest way is to click Fix here. It adjusts the whole mix to the target and leaves the picture untouched.",
+  "If it's too loud or too quiet, the easiest way is to click Fix here. It adjusts the whole mix to the target and leaves the picture untouched.",
   "By hand: Project Settings > Fairlight, set Target Loudness Level to the target we show, then play the film on the Fairlight page and watch the Loudness meter's Integrated value.",
   "Raise or lower the main bus fader by the dB we show, then add a Limiter on the bus if the peaks go too high.",
+  "If the card says No measurable loudness, the sound didn't make it into the export. On the Deliver page open the Audio tab, tick Export Audio and check it uses your main bus.",
 ]
 premiere = [
-  "If the card says No measurable loudness, the sound didn't make it into the export. In the Export tab check Audio is switched on, and check no tracks are muted in the sequence.",
-  "Otherwise the easiest way is to click Fix here.",
+  "If it's too loud or too quiet, the easiest way is to click Fix here.",
   "By hand: Export tab > Effects > Loudness Normalization. Set Loudness Standard to ITU BS.1770-3, Target Loudness to the target we show, and Max True Peak Level to the limit.",
+  "If the card says No measurable loudness, the sound didn't make it into the export. In the Export tab check Audio is switched on, and check no tracks are muted in the sequence.",
 ]
 finalcut = [
-  "If the card says No measurable loudness, the sound didn't make it into the export. In Share > Master File check Format is Video and Audio, and check no clips or roles are muted.",
-  "Otherwise the easiest way is to click Fix here. Final Cut has no loudness normaliser built in.",
+  "If it's too loud or too quiet, the easiest way is to click Fix here. Final Cut has no loudness normaliser built in.",
   "By hand: make a compound clip of the whole film, add Effects > Audio > Metering > MultiMeter, play it through and adjust the compound clip volume until LU-I matches the target.",
+  "If the card says No measurable loudness, the sound didn't make it into the export. In Share > Master File check Format is Video and Audio, and check no clips or roles are muted.",
 ]
 capcut = [
-  "If the card says No measurable loudness, the sound didn't make it into the export. Check the clips aren't muted and export again.",
-  "Otherwise the easiest way is to click Fix here.",
+  "If it's too loud or too quiet, the easiest way is to click Fix here.",
   "CapCut's Audio panel may offer a Loudness normalization option depending on your version, but it doesn't let you choose the festival's target.",
+  "If the card says No measurable loudness, the sound didn't make it into the export. Check the clips aren't muted and export again.",
 ]
 other = [
+  "If it's too loud or too quiet, click Fix here, or use your app's loudness meter to bring the whole film to the target we show.",
   "If the card says No measurable loudness, the sound didn't make it into the export. Check audio export is turned on and no tracks are muted.",
-  "Otherwise click Fix here, or use your app's loudness meter to bring the whole film to the target we show.",
 ]
 
 [silent-channel]

@@ -87,7 +87,7 @@ function renderFindings() {
     const fold = el("details", "notes");
     fold.dataset.group = "info";
     fold.open = notesOpen || notes.includes(open);
-    fold.append(el("summary", "", notes.length === 1 ? "One note, nothing to do" : `${count(notes.length)} notes, nothing to do`), ...notes.map(draw));
+    fold.append(el("summary", "", notes.length === 1 ? "One small note, nothing to do about it" : `${count(notes.length)} small notes, nothing to do about them`), ...notes.map(draw));
     box.append(fold);
   }
   if (!todo.length) {
@@ -158,7 +158,7 @@ function openedCard(item) {
   node.querySelector(".finding-why").textContent = finding.why;
 
   const steps = finding.severity === "info" ? [] : whatToDo(finding);
-  if (steps.length) node.querySelector(".finding-steps").append(...steps.map((s) => el("li", "", s)));
+  if (steps.length) node.querySelector(".finding-steps").append(...steps.map((s) => el("li", "", nameButton(s))));
   else node.querySelectorAll(".finding-do, .finding-steps").forEach((n) => n.remove());
 
   const times = node.querySelector(".finding-times");
@@ -228,6 +228,11 @@ function whatToDo(finding) {
   const steps = guide ? guide[state.editor] || guide.other || [] : [];
   if (finding.fix && (!steps.length || state.editor === "other")) return [...steps, finding.fix];
   return steps;
+}
+
+// the steps are shared with the saved report, which has no button
+function nameButton(step) {
+  return step.replace("Fix button here", "“Fix it for me” button").replace("Fix here", "“Fix it for me”");
 }
 
 function keepRanges(text) {

@@ -9,6 +9,7 @@
   color: var(--ink-faint);
   overflow-wrap: anywhere;
 }
+.film-name { flex-basis: 100%; }
 .preset-switch {
   font: inherit;
   color: var(--ink-soft);

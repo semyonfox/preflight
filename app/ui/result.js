@@ -21,7 +21,7 @@ function renderHeadline(items) {
         : covered
           ? "“Fix it for me” can sort some of it, and each card says how to do the rest."
           : "Each card says how to do it in your editor.";
-    sub = warns ? `And ${count(warns).toLowerCase()} worth a look. ${help}` : help;
+    sub = warns ? `${help} Another ${count(warns).toLowerCase()} ${warns === 1 ? "is" : "are"} worth a look.` : help;
   } else if (warns) {
     line = `${things(warns)} worth a look`;
     sub = "Nothing is clearly broken, but this could cause trouble at a screening. If it's on purpose, say so and it moves off the list.";
