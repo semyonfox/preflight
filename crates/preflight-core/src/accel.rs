@@ -200,7 +200,7 @@ fn speed(
         return None;
     }
     let ((t0, f0), (t1, f1)) = (first?, last?);
-    (t1 > t0 && f1 > f0).then(|| (f1 - f0) / (t1 - t0))
+    (t1 > t0 && f1 > f0).then_some((f1 - f0) / (t1 - t0))
 }
 
 #[cfg(test)]

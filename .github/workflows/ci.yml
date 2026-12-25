@@ -38,7 +38,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --lib --bins
+      - run: cargo test --workspace --doc
+
+  # these encode real video on every core, so each machine takes a share
+  video:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --test '*' --no-run
+      - name: run this machine's share of the tests
+        run: |
+          names=$(cargo test --workspace --test '*' -- --list | sed -n 's/: test$//p' | awk "NR % ${{ strategy.job-total }} == ${{ matrix.part }}")
+          test -n "$names"
+          cargo test --workspace --test '*' -- --exact $names
 
   app:
     runs-on: ubuntu-24.04

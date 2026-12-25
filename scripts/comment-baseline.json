@@ -1,6 +1,6 @@
 {
   ".githooks/pre-commit": 3,
-  ".github/workflows/ci.yml": 2,
+  ".github/workflows/ci.yml": 3,
   "app/src-tauri/Cargo.toml": 1,
   "app/src-tauri/linux/preflight.desktop": 1,
   "app/src-tauri/src/main.rs": 42,

@@ -36,7 +36,7 @@ pub struct MotionStats {
 
 impl MotionStats {
     pub fn repeat_ratio(&self) -> Option<f64> {
-        (self.moving_frames > 0).then(|| self.repeated_frames as f64 / self.moving_frames as f64)
+        (self.moving_frames > 0).then_some(self.repeated_frames as f64 / self.moving_frames as f64)
     }
 }
 
