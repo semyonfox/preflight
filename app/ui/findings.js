@@ -1,7 +1,7 @@
 "use strict";
 
 const GROUPS = [
-  { id: "fail", title: (n) => (n === 1 ? "Fix this" : "Fix these"), note: "a festival would send it back" },
+  { id: "fail", title: (n) => (n === 1 ? "Fix this" : "Fix these"), note: "outside this preset’s requirements" },
   { id: "warn", title: () => "Have a look", note: "may be on purpose" },
   { id: "purpose", title: () => "On purpose", note: "you said these are meant to be there" },
 ];
@@ -30,7 +30,7 @@ function sortedFindings() {
       key,
       group: finding.severity === "warn" && purpose.has(key) ? "purpose" : finding.severity,
       fixable: fixable.has(finding),
-      moments: finding.ranges.map((range, n) => ({ ...range, label: labels[n] })),
+      moments: finding.ranges.map((range, n) => ({ ...range, label: labels[n], title: finding.title })),
     };
   });
 }
@@ -63,10 +63,15 @@ function renderFindings() {
   const notesOpen = !!$(".notes[open]");
   box.replaceChildren();
   const todo = items.filter((i) => i.group === "fail" || i.group === "warn");
+  const moments = todo.flatMap((item) => item.moments).sort((a, b) => a.start - b.start);
+  const review = $("#review-moments");
+  review.hidden = !moments.length;
+  review.textContent = moments.length === 1 ? "Review moment" : `Review ${moments.length} moments`;
+  review.onclick = () => peek(moments);
   if (!items.some((i) => i.key === opened.key)) opened = { key: todo.length ? todo[0].key : null, moment: 0 };
   // its pictures are asked for before the small ones
   const open = items.find((i) => i.key === opened.key);
-  const card = open && openedCard(open);
+  const card = open && openedCard(open, moments);
   const draw = (item) => (item === open ? card : closedCard(item));
 
   renderHeadline(items);
@@ -144,7 +149,7 @@ function closedCard(item) {
   return node;
 }
 
-function openedCard(item) {
+function openedCard(item, review) {
   const node = $("#t-open").content.firstElementChild.cloneNode(true);
   const { finding, moments } = item;
   const moment = moments[opened.moment] || moments[0];
@@ -181,7 +186,8 @@ function openedCard(item) {
   if (item.fixable) actions.append(button("btn ghost", "Fix it for me", openFixSheet));
   if (moment) {
     const label = !file.video ? "Hear this moment" : file.audio.length ? "See and hear it" : "See it bigger";
-    actions.append(button(item.fixable ? "btn ghost" : "btn primary", label, () => peek(moment.start, moment.label)));
+    const list = review.includes(moment) ? review : moments;
+    actions.append(button(item.fixable ? "btn ghost" : "btn primary", label, () => peek(list, moment)));
   }
   if (item.finding.severity === "warn") {
     const on = item.group !== "purpose";

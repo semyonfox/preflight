@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,39 +11,64 @@
 <div class="grain" aria-hidden="true"></div>
 
 <header class="masthead">
-  <span class="wordmark">preflight</span>
-  <span class="masthead-note">checks your film before a festival does</span>
-  <button id="settings-open" class="masthead-btn" type="button">Settings</button>
+  <span class="wordmark">
+    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor">
+      <circle cx="18" cy="18" r="15" stroke-width="1.8"/>
+      <circle cx="18" cy="18" r="11"/>
+      <path d="M18 0v36M0 18h36" opacity=".55"/>
+      <path d="M12 18l4.5 4.5L25 13" stroke="var(--stop)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    preflight
+  </span>
+  <button id="settings-open" class="masthead-btn" type="button">
+    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <path d="M2 5h4m4 0h8M2 15h8m4 0h4"/>
+      <circle cx="8" cy="5" r="2.25"/><circle cx="12" cy="15" r="2.25"/>
+    </svg>
+    Settings
+  </button>
 </header>
 
 <main id="screen-start" class="screen" data-active>
-  <h1 class="headline">Is your film<br><em>ready to send?</em></h1>
-  <p class="lede">Drop in the file you exported. We'll listen to the sound, watch the picture, and tell you in plain words what a festival would bounce, and how to fix it.</p>
-
-  <section class="ask">
-    <h2 class="ask-title"><span class="step">1</span> Where is it going?</h2>
-    <div id="presets" class="choices" role="radiogroup" aria-label="Destination"></div>
-  </section>
-
-  <section class="ask">
-    <h2 class="ask-title"><span class="step">2</span> What did you edit it in?</h2>
-    <p class="ask-note">So the how-to-fix steps match the buttons you'll see.</p>
-    <div id="editors" class="chips-row" role="radiogroup" aria-label="Editing app"></div>
-  </section>
-
-  <section class="ask">
-    <h2 class="ask-title"><span class="step">3</span> Drop the film</h2>
-    <button id="drop" class="drop" type="button" aria-describedby="drop-hint">
-      <span class="sprockets" aria-hidden="true"></span>
-      <span class="drop-inner">
-        <span class="drop-title">Drop your film here</span>
-        <span id="drop-hint" class="drop-hint">or click to choose a file · .mov .mp4 .mxf .mkv</span>
-      </span>
-      <span class="sprockets" aria-hidden="true"></span>
-    </button>
+  <section class="gate">
+    <h1>Check your film</h1>
+    <p>Find gaps in the edit, clipped sound and format issues before you send your export.</p>
+    <div class="pick">
+      <button id="drop" class="drop" type="button" aria-describedby="drop-hint" disabled>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M2 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v2M2 19l3-9h17l-3 9z"/>
+        </svg>
+        <span id="pick-label">Choose a film</span>
+      </button>
+      <span id="drop-hint">or drop it here</span>
+    </div>
   </section>
 
   <div id="start-error" class="error" role="alert" tabindex="-1" hidden></div>
+  <button class="link" id="retry-presets" type="button" hidden>Try again</button>
+
+  <div class="setup">
+    <div>
+      <label for="presets">Destination</label>
+      <select id="presets" aria-describedby="preset-note" disabled>
+        <option>Loading destinations…</option>
+      </select>
+      <p id="preset-note" aria-live="polite"></p>
+    </div>
+    <div>
+      <label for="editors">Editing app</label>
+      <select id="editors" aria-describedby="editor-note"></select>
+      <p id="editor-note">The repair steps will match your editor.</p>
+    </div>
+  </div>
+
+  <p class="local-note">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+      <rect x="3.5" y="8.5" width="13" height="9.5" rx="2"/>
+      <path d="M6 8.5V6a4 4 0 0 1 8 0v2.5m-4 3v3"/>
+    </svg>
+    <span id="file-note">Your film stays on this computer. The check leaves the original untouched.</span>
+  </p>
 </main>
 
 <main id="screen-checking" class="screen">
@@ -77,7 +102,10 @@
     </p>
     <h1 id="verdict-line" class="verdict-line" tabindex="-1"></h1>
     <p id="verdict-sub" class="verdict-sub"></p>
-    <button id="fix-open" class="btn primary" type="button" hidden>Fix it for me</button>
+    <div class="verdict-actions">
+      <button id="fix-open" class="btn primary" type="button" hidden>Fix it for me</button>
+      <button id="review-moments" class="btn ghost" type="button" hidden></button>
+    </div>
   </section>
 
   <section id="fixed-banner" class="fixed-banner" tabindex="-1" hidden></section>
@@ -218,13 +246,23 @@
   </form>
 </dialog>
 
-<dialog id="peek" class="sheet peek" aria-labelledby="peek-tc">
+<dialog id="peek" class="sheet peek" aria-labelledby="peek-title" aria-describedby="peek-tc">
   <form method="dialog">
-    <p id="peek-tc" class="mono peek-tc"></p>
+    <div class="peek-head">
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="peek-title" class="sheet-title"></h2>
+        <p id="peek-tc" class="mono peek-tc"></p>
+      </div>
+      <button class="btn ghost" type="submit">Close</button>
+    </div>
     <div class="peek-frame"><img id="peek-img" alt=""><span id="peek-loading">Grabbing the frame…</span></div>
     <audio id="peek-audio" controls preload="auto"></audio>
     <p id="peek-note" class="sheet-note"></p>
-    <div class="sheet-actions"><button class="btn ghost" type="submit">Close</button></div>
+    <div id="peek-nav" hidden>
+      <button id="peek-prev" class="btn ghost" type="button" aria-keyshortcuts="ArrowLeft">Previous</button>
+      <span id="peek-count"></span>
+      <button id="peek-next" class="btn ghost" type="button" aria-keyshortcuts="ArrowRight">Next</button>
+    </div>
   </form>
 </dialog>
 
