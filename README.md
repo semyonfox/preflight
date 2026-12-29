@@ -6,6 +6,24 @@ ffmpeg and ffprobe read the file, and the checks and fixes are ours.
 
 Working title.
 
+## Install on Linux
+
+The [releases page](https://github.com/semyonfox/preflight/releases) has two
+downloads for 64-bit Intel and AMD computers. Both are early test versions.
+
+- **.deb**, for Ubuntu 24.04 or newer and systems based on it:
+  `sudo apt install ./Preflight_*_amd64.deb`. It installs ffmpeg too.
+- **AppImage**, for most other systems with glibc 2.39 or newer. Install
+  ffmpeg 6.1 or newer first, then allow the file to run
+  (`chmod +x Preflight_*.AppImage`) and open it.
+
+`sha256sum -c SHA256SUMS --ignore-missing`, next to the download, says
+whether it arrived intact.
+
+Your settings are in `~/.local/share/ie.semyon.preflight` and your own
+presets in `~/.config/ie.semyon.preflight/presets`. Installing a newer
+version keeps both.
+
 ## Using the app
 
 Choose the destination and the app you edited in. Preflight remembers
@@ -325,6 +343,8 @@ and the .deb registers it for .mov, .mp4, .m4v, .mkv, .webm and .mxf, so
 "Open with Preflight" from a file manager checks it straight away. An
 AppImage only gets that once a tool such as Gear Lever or AppImageLauncher
 installs its desktop entry.
+
+[Making a release](docs/release.md) covers the files on the releases page.
 
 Open `app/ui/index.html` in a browser and select **Check sample film** to
 try the interface without a build. It uses sample results and illustrations

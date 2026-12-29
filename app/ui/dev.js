@@ -204,7 +204,7 @@
     const web = verdict === "fail";
     return {
       report: {
-        preflight_version: "0.1.0",
+        preflight_version: "0.2.0",
         ffmpeg_version: "dev",
         preset: { id: p.id, name: p.name, target_lufs: p.id === "online-screener" ? null : -23 },
         file: {
