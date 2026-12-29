@@ -20,8 +20,9 @@ cargo about generate --locked --fail about.hbs -o "$licences/rust-libraries.txt"
 
 files=$(printf '"/%s/copyright": "%s/copyright", "/%s/fonts-OFL.txt": "%s/fonts-OFL.txt", "/%s/rust-libraries.txt": "%s/rust-libraries.txt"' \
   "$doc" "$licences" "$doc" "$licences" "$doc" "$licences")
+# the AppImage's web view only plays sound with the plugins beside it
 cargo tauri build --config \
-  "{\"bundle\": {\"linux\": {\"deb\": {\"files\": {$files}}, \"appimage\": {\"files\": {$files}}}}}" \
+  "{\"bundle\": {\"linux\": {\"deb\": {\"files\": {$files}}, \"appimage\": {\"bundleMediaFramework\": true, \"files\": {$files}}}}}" \
   -- --locked
 
 # the AppImage carries Ubuntu's own libraries, so it carries their licences too
@@ -65,7 +66,7 @@ image=Preflight_${version}_amd64.AppImage
 cd "$bundle/appimage"
 rm -f "$image"
 ARCH=x86_64 OUTPUT=$image LDAI_OUTPUT=$image \
-  "$HOME/.cache/tauri/linuxdeploy-plugin-appimage.AppImage" --appdir "$appdir"
+  "$bundle/appimage/tools/linuxdeploy-plugin-appimage.AppImage" --appdir "$appdir"
 
 mkdir "$bundle/dist"
 cp "$image" "$bundle/deb/Preflight_${version}_amd64.deb" "$bundle/dist/"
