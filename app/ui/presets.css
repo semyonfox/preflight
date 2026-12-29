@@ -115,3 +115,4 @@ textarea.edit-text { resize: vertical; }
   .asks dt { padding-bottom: 0; }
   .asks dd { padding-top: 2px; border-top: 0; }
 }
+.preset-saved { margin: 0; color: var(--go); font-weight: 600; }

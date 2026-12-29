@@ -21,7 +21,7 @@
   "app/ui/result.js": 2,
   "app/ui/settings.js": 2,
   "app/ui/spec.js": 3,
-  "app/ui/state.js": 6,
+  "app/ui/state.js": 8,
   "app/ui/style.css": 3,
   "crates/preflight-cli/src/main.rs": 52,
   "crates/preflight-core/Cargo.toml": 1,
