@@ -103,7 +103,7 @@
   "crates/preflight-core/src/sheet/segment.rs": 16,
   "crates/preflight-core/src/sheet/tokens.rs": 8,
   "crates/preflight-core/src/sheet/words.rs": 4,
-  "crates/preflight-core/src/tools.rs": 32,
+  "crates/preflight-core/src/tools.rs": 34,
   "crates/preflight-core/src/types.rs": 30,
   "crates/preflight-core/src/vocab.rs": 12,
   "crates/preflight-core/tests/common/mod.rs": 19,

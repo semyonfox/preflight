@@ -82,6 +82,25 @@ fn listed_names(list: &str) -> Vec<String> {
         .collect()
 }
 
+/// an AppImage starts with its own folders in LD_LIBRARY_PATH and the like. the
+/// computer's programs would load its older libraries and fail, so they go
+pub fn without_appimage(cmd: &mut Command) {
+    let Some(appdir) = std::env::var_os("APPDIR").filter(|d| !d.is_empty()) else {
+        return;
+    };
+    for (name, value) in std::env::vars_os() {
+        let parts: Vec<PathBuf> = std::env::split_paths(&value).collect();
+        let kept: Vec<&PathBuf> = parts.iter().filter(|p| !p.starts_with(&appdir)).collect();
+        if kept.len() == parts.len() {
+            continue;
+        }
+        match std::env::join_paths(kept.iter().filter(|p| !p.as_os_str().is_empty())) {
+            Ok(rest) if !rest.is_empty() => cmd.env(name, rest),
+            _ => cmd.env_remove(name),
+        };
+    }
+}
+
 /// a command for ffmpeg or ffprobe. on windows the child gets no console of
 /// its own: the app has none, so every run would otherwise flash one up,
 /// and closing it would kill the run. on linux the child is killed when the
@@ -89,8 +108,8 @@ fn listed_names(list: &str) -> Vec<String> {
 /// (every caller waits on its child): otherwise ffmpeg would carry on
 /// writing a hidden partial copy for hours
 pub(crate) fn command(program: &Path) -> Command {
-    #[allow(unused_mut)]
     let mut cmd = Command::new(program);
+    without_appimage(&mut cmd);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
