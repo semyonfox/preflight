@@ -128,7 +128,9 @@ impl Report {
         let _ = writeln!(
             h,
             "<header><span class=\"badge {cls}\">{verdict}</span><div><h1>{name}</h1>\
-             <p class=\"muted\">Checked against {preset}</p></div></header>",
+             <p class=\"muted\">Checked against {preset}</p>\
+             <p class=\"muted\">Check your festival or lab's latest delivery instructions \
+             before you send the file.</p></div></header>",
             cls = verdict.to_lowercase(),
             preset = esc(&self.preset.name),
         );
