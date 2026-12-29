@@ -109,5 +109,5 @@
   "crates/preflight-core/tests/common/mod.rs": 19,
   "crates/preflight-core/tests/end_to_end.rs": 3,
   "crates/preflight-core/tests/fix.rs": 51,
-  "scripts/release-linux.sh": 5
+  "scripts/release-linux.sh": 6
 }

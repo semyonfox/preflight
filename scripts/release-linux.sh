@@ -25,6 +25,19 @@ cargo tauri build --config \
   "{\"bundle\": {\"linux\": {\"deb\": {\"files\": {$files}}, \"appimage\": {\"bundleMediaFramework\": true, \"files\": {$files}}}}}" \
   -- --locked
 
+# tauri puts in a sound plugin of its own, for a feature we don't use
+find "$appdir" -name libgsttauriasset.so -delete
+deb=$bundle/deb/Preflight_${version}_amd64.deb
+rm -rf "$target/deb"
+dpkg-deb -R "$deb" "$target/deb"
+rm -r "$target/deb/usr/lib/Preflight"
+sed -i '/usr\/lib\/Preflight\//d' "$target/deb/DEBIAN/md5sums"
+dpkg-deb --root-owner-group -b "$target/deb" "$deb"
+if dpkg-deb -c "$deb" | grep '\.so'; then
+  echo "the .deb brings a library, and its licence isn't in there" >&2
+  exit 1
+fi
+
 # the AppImage carries Ubuntu's own libraries, so it carries their licences too
 libs=$appdir/$doc/system-libraries
 mkdir -p "$libs"
@@ -69,7 +82,7 @@ ARCH=x86_64 OUTPUT=$image LDAI_OUTPUT=$image \
   "$bundle/appimage/tools/linuxdeploy-plugin-appimage.AppImage" --appdir "$appdir"
 
 mkdir "$bundle/dist"
-cp "$image" "$bundle/deb/Preflight_${version}_amd64.deb" "$bundle/dist/"
+cp "$image" "$deb" "$bundle/dist/"
 cd "$bundle/dist"
 sha256sum -- * >SHA256SUMS
 cat SHA256SUMS
