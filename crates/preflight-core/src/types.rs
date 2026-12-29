@@ -190,6 +190,8 @@ pub enum CheckId {
     Hum,
     Orientation,
     FrameSize,
+    FileType,
+    FileSize,
     Playback,
     FastStart,
     SoundSync,
@@ -206,7 +208,7 @@ pub enum CheckId {
 }
 
 impl CheckId {
-    pub const ALL: [CheckId; 47] = [
+    pub const ALL: [CheckId; 49] = [
         CheckId::VideoCodec,
         CheckId::FrameRate,
         CheckId::Resolution,
@@ -241,6 +243,8 @@ impl CheckId {
         CheckId::Hum,
         CheckId::Orientation,
         CheckId::FrameSize,
+        CheckId::FileType,
+        CheckId::FileSize,
         CheckId::Playback,
         CheckId::FastStart,
         CheckId::SoundSync,

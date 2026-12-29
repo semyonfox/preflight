@@ -75,7 +75,7 @@ pub fn options_for(report: &Report, preset: &Preset, output: &Output) -> Vec<Fix
     if let Some(v) = &report.file.video {
         picture_options(report, v, preset, output, &mut push);
     }
-    for o in out.iter_mut().filter(|o| o.id == FixId::FastStart) {
+    for o in out.iter_mut().filter(|o| o.checks == [CheckId::FastStart]) {
         o.recommended = false;
     }
     out

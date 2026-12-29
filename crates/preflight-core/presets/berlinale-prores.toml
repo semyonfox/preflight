@@ -1,0 +1,28 @@
+id = "berlinale-prores"
+name = "Berlinale: ProRes screening file"
+asker = "Berlinale"
+summary = "The ProRes a selected film can send instead of a DCP"
+kind = "festival"
+source = "https://www.berlinale.de/en/film-entry/technical-specifications/festival-media.html"
+read_on = "2026-12-29"
+edition = "2027"
+covers = "Selected films and the European Film Market, the screening file"
+screen = "cinema"
+notes = "The festival takes a DCP or a ProRes, and turns a ProRes into a DCP itself. This is for the ProRes. For a 4K showing they need a DCP, which Preflight doesn't check. They also ask for square pixels."
+reminders = [
+  "Subtitles burned into the picture, clear of the edges and not on a black bar",
+  "Ask them for the upload login, and tell them early if the film must play in stereo",
+]
+
+[file]
+types = ["mov"]
+
+[video]
+preferred_codecs = ["prores-422", "prores-422-hq", "prores-4444"]
+frame_sizes = ["1920x1080", "1998x1080", "2048x858", "2048x1080"]
+frame_rates = [23.976, 24.0, 25.0, 29.97]
+progressive_only = true
+
+[audio]
+accepted_codecs = ["pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"]
+accepted_layouts = ["stereo", "5.1", "5.1(side)"]

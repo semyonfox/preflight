@@ -39,7 +39,11 @@ fn resolution_rule() {
     }
     let out = run_audio(&f, &master(), &a);
     assert_eq!(severities(&out, CheckId::Resolution), vec![Severity::Fail]);
-    assert!(of(&out, CheckId::Resolution)[0].detail.contains("1280x720"));
+    assert!(
+        of(&out, CheckId::Resolution)[0]
+            .detail
+            .contains("1280 x 720")
+    );
     assert!(
         of(
             &run_audio(&master_facts(), &master(), &a),
@@ -363,7 +367,7 @@ fn resolution_is_judged_on_the_picture_as_shown() {
     let r = of(&out, CheckId::Resolution);
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].severity, Severity::Fail);
-    assert!(r[0].detail.contains("804x1920"), "{}", r[0].detail);
+    assert!(r[0].detail.contains("804 x 1920"), "{}", r[0].detail);
 
     if let Some(v) = f.video.as_mut() {
         (v.width, v.height) = (1080, 1920);

@@ -1,6 +1,7 @@
 use crate::picture::PictureAnalysis;
 use crate::preset::Preset;
 use crate::types::{CheckId, FileFacts, Finding, Severity};
+use crate::vocab::Field;
 
 use super::finding;
 
@@ -54,16 +55,16 @@ pub(super) fn interlaced(
     }
     out.push(finding(
         CheckId::Interlaced,
-        Severity::Fail,
+        preset.severity(Field::Scan, Severity::Fail),
         "Interlaced video",
         format!(
-            "The picture is interlaced, {}. {} wants progressive.",
+            "The picture is interlaced, {}. {}",
             match order {
                 "tt" | "bt" => "top field first",
                 "bb" | "tb" => "bottom field first",
                 _ => "field order unclear",
             },
-            preset.name
+            preset.asks_for(Field::Scan, "progressive")
         ),
         "Projectors and screens are all progressive, so interlaced picture shows combing on \
          movement.",

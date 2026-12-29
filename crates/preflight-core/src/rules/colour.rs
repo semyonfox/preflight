@@ -3,7 +3,7 @@ use crate::preset::Preset;
 use crate::types::{CheckId, FileFacts, Finding, FrameRate, Severity, VideoFacts, is_untagged};
 
 use super::finding;
-use super::text::{list_ranges, listed, or_list};
+use super::text::{list_ranges, or_list};
 
 /// share of picture frames past both black and white that reads as full
 /// range content behind a video-range label
@@ -50,7 +50,7 @@ pub(super) fn color(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) 
     let missing = tags.iter().filter(|t| is_untagged(**t)).count();
     // a master goes to a lab, where a guess is a risk; a screener is watched
     // in a browser that assumes Rec.709 for HD anyway
-    let master = listed(&preset.video.preferred_codecs, "prores");
+    let master = preset.for_cinema();
     if missing == 3 {
         out.push(finding(
             CheckId::ColorTags,

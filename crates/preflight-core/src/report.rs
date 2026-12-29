@@ -718,21 +718,18 @@ mod tests {
     use crate::audio::dropouts::DropoutsResult;
     use crate::audio::loudness::{LoudnessPoint, LoudnessResult};
     use crate::layout::ChannelRole;
-    use crate::preset::{AudioSpec, VideoSpec};
+    use crate::preset::AudioSpec;
     use crate::types::{AudioFacts, CheckId, VideoFacts};
 
     fn preset(target: Option<f64>) -> Preset {
         Preset {
             id: "galway-fleadh".into(),
             name: "Galway Film Fleadh".into(),
-            summary: None,
-            source: None,
-            notes: None,
-            video: VideoSpec::default(),
             audio: AudioSpec {
                 target_lufs: target,
                 ..AudioSpec::default()
             },
+            ..Preset::default()
         }
     }
 

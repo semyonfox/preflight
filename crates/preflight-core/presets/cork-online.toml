@@ -1,0 +1,17 @@
+id = "cork-online"
+name = "Cork: online screening"
+asker = "Cork International Film Festival"
+summary = "The file for a film shown in Cork's online programme"
+kind = "festival"
+source = "https://corkfilmfest.org/submissions/"
+read_on = "2026-12-29"
+edition = "2027"
+covers = "Selected films, for online screening"
+screen = "online"
+notes = "The festival publishes the codec and 1080p, and nothing else."
+reminders = ["Subtitles in English if the film isn't in English"]
+
+[video]
+preferred_codecs = ["h264"]
+frame_sizes = ["1920x1080"]
+progressive_only = true

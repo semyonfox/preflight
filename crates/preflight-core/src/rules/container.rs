@@ -1,10 +1,90 @@
 use crate::audio::AudioAnalysis;
 use crate::preset::Preset;
 use crate::types::{AudioFacts, CheckId, FileFacts, Finding, Seconds, Severity};
+use crate::vocab::{self, Field};
 
 use super::codecs::codec_name;
 use super::finding;
 use super::text::{fmt_duration, plural};
+
+/// the kind of file, by the ending people and upload forms go by. None when
+/// the ending and what's inside don't agree on one we know
+fn file_type(facts: &FileFacts) -> Option<String> {
+    let ext = facts.path.extension()?.to_string_lossy().to_lowercase();
+    let id = if ext == "m4v" { "mp4" } else { ext.as_str() };
+    vocab::choices(Field::FileType)
+        .iter()
+        .any(|c| c.id == id)
+        .then(|| id.to_string())
+}
+
+pub(super) fn file_type_accepted(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
+    let field = Field::FileType;
+    let types = &preset.file.types;
+    let Some(is) = file_type(facts) else { return };
+    if types.is_empty() || types.contains(&is) {
+        return;
+    }
+    let wants = preset.wants(field);
+    out.push(finding(
+        CheckId::FileType,
+        preset.severity(field, Severity::Fail),
+        &preset.title(field, "File type not accepted", "The file type"),
+        format!(
+            "Your file is {} (.{is}). {}",
+            vocab::name_of(field, &is),
+            preset.asks_for(field, &wants)
+        ),
+        "An upload form can turn away a file type it doesn't list, whatever is inside it.",
+        Some(format!(
+            "Export again and choose {wants} as the format. Renaming the file doesn't change its type."
+        )),
+        vec![],
+    ));
+}
+
+const GB: f64 = 1e9;
+const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+
+pub(super) fn file_size(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
+    let field = Field::FileSize;
+    let Some(max) = preset.file.max_gb else {
+        return;
+    };
+    let bytes = facts.size_bytes as f64;
+    if bytes <= max * GB {
+        return;
+    }
+    // a computer that counts in 1024s still calls this one under the limit
+    let borderline = bytes <= max * GIB;
+    out.push(finding(
+        CheckId::FileSize,
+        preset.severity(
+            field,
+            if borderline {
+                Severity::Warn
+            } else {
+                Severity::Fail
+            },
+        ),
+        if borderline {
+            "File is right at the size limit"
+        } else {
+            "File is too big"
+        },
+        format!(
+            "Your file is {:.1} GB. {}",
+            bytes / GB,
+            preset.asks_for(field, &preset.wants(field))
+        ),
+        "The upload stops or is refused when a file is over the limit.",
+        Some(
+            "Export again at a lower bitrate, or in a smaller codec such as H.264 if they take it."
+                .into(),
+        ),
+        vec![],
+    ));
+}
 
 pub(super) fn multiple_streams(facts: &FileFacts, checked: &AudioFacts, out: &mut Vec<Finding>) {
     if facts.audio.len() <= 1 {
@@ -122,7 +202,7 @@ pub(super) fn subtitles(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findin
     if captions {
         parts.push("closed captions inside the picture stream".to_string());
     }
-    let cinema = for_cinema(preset);
+    let cinema = preset.for_cinema();
     out.push(finding(
         CheckId::Subtitles,
         if cinema {
@@ -147,12 +227,8 @@ pub(super) fn subtitles(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findin
     ));
 }
 
-pub(super) fn for_cinema(preset: &Preset) -> bool {
-    preset.video.preferred_codecs.iter().any(|c| c == "prores") || preset.accepts_pcm()
-}
-
 pub(super) fn fast_start(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
-    if for_cinema(preset) || facts.fast_start != Some(false) {
+    if preset.for_cinema() || facts.fast_start != Some(false) {
         return;
     }
     // Vimeo, YouTube and FilmFreeway re-encode what they're given, so this

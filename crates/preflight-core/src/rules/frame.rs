@@ -1,9 +1,9 @@
 use crate::picture::PictureAnalysis;
-use crate::preset::Preset;
+use crate::preset::{Preset, height_name, size};
 use crate::types::{CheckId, FileFacts, Finding, Severity};
+use crate::vocab::Field;
 
 use super::cinema::Cinema;
-use super::container::for_cinema;
 use super::finding;
 use super::text::{fmt_rate, or_list};
 
@@ -31,16 +31,18 @@ pub(super) fn frame_rate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
         return;
     }
     let wanted = or_list(&rates.iter().map(|r| fmt_rate(*r)).collect::<Vec<_>>());
+    let field = Field::FrameRate;
     let detail = format!(
-        "Video runs at {} fps ({}/{}). {} lists {wanted} fps.",
-        v.frame_rate, v.frame_rate.num, v.frame_rate.den, preset.name
+        "Your film runs at {} fps. {}",
+        v.frame_rate,
+        preset.asks_for(field, &preset.wants(field))
     );
     let export = "Resolve Deliver page > Video > Frame rate (the timeline frame rate has to \
                   match). Premiere: Export > Video > Frame Rate.";
     if diff <= FRAME_RATE_NEAR {
         out.push(finding(
             CheckId::FrameRate,
-            Severity::Warn,
+            preset.severity(field, Severity::Warn),
             "Frame rate is close but not exact",
             detail,
             "Labs usually conform this with a 0.1% speed change, but confirm with the festival \
@@ -55,8 +57,8 @@ pub(super) fn frame_rate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
     } else {
         out.push(finding(
             CheckId::FrameRate,
-            Severity::Fail,
-            "Frame rate not accepted",
+            preset.severity(field, Severity::Fail),
+            &preset.title(field, "Frame rate not accepted", "The frame rate"),
             detail,
             "A frame rate the festival doesn't list stutters on their playback system or gets \
              the film rejected.",
@@ -87,7 +89,9 @@ pub(super) fn resolution(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
             CheckId::Resolution,
             Severity::Info,
             "Wide frame without letterbox",
-            format!("Video is {w}x{h}: full width, shorter than {min} because of the wide shape."),
+            format!(
+                "Your film is {w} x {h}: full width, shorter than {min} because of the wide shape."
+            ),
             "Most festivals take this as it is. A few want wide films letterboxed inside \
              1920x1080, so check their spec.",
             None,
@@ -95,13 +99,14 @@ pub(super) fn resolution(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
         ));
         return;
     }
+    let field = Field::Resolution;
     out.push(finding(
         CheckId::Resolution,
-        Severity::Fail,
+        preset.severity(field, Severity::Fail),
         "Resolution too low",
         format!(
-            "Video is {w}x{h}. {} needs at least {min} lines.",
-            preset.name
+            "Your film is {w} x {h}. {}",
+            preset.asks_for(field, &preset.wants(field))
         ),
         "A low-resolution file gets upscaled for the big screen and looks soft.",
         Some(
@@ -112,6 +117,78 @@ pub(super) fn resolution(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
         ),
         vec![],
     ));
+}
+
+/// exact sizes and an upper limit. the smallest size is `resolution`'s
+pub(super) fn listed_size(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) {
+    let Some(v) = &facts.video else { return };
+    let field = Field::Resolution;
+    let (w, h) = v.shown_size();
+    let sizes: Vec<(u32, u32)> = preset
+        .video
+        .frame_sizes
+        .iter()
+        .filter_map(|s| size(s))
+        .collect();
+    let too_big = preset.video.max_height.is_some_and(|max| {
+        // the 16:9 box that height stands for, so a wide film can't slip past
+        h > max || u64::from(w) > u64::from(max) * 2048 / 1080
+    });
+    if !too_big && (sizes.is_empty() || sizes.contains(&(w, h))) {
+        return;
+    }
+    // a scope or 4:3 film fills a listed frame one way and not the other
+    let fills = |(bw, bh): &(u32, u32)| (w == *bw && h < *bh) || (h == *bh && w < *bw);
+    if !too_big && w >= h && sizes.iter().any(fills) {
+        out.push(finding(
+            CheckId::Resolution,
+            Severity::Info,
+            "Fits the frame without black bars",
+            format!(
+                "Your film is {w} x {h}. {} It fills that frame one way and is smaller the other.",
+                preset.asks_for(field, &named_sizes(&sizes))
+            ),
+            "Most festivals take a film in its own shape. A few want it inside the full frame, \
+             with black bars.",
+            None,
+            vec![],
+        ));
+        return;
+    }
+    let (rejected, wants) = if too_big {
+        (
+            "Resolution too high",
+            preset
+                .video
+                .max_height
+                .map(|m| format!("{} at most", height_name(m)))
+                .unwrap_or_default(),
+        )
+    } else {
+        ("Resolution not accepted", named_sizes(&sizes))
+    };
+    out.push(finding(
+        CheckId::Resolution,
+        preset.severity(field, Severity::Fail),
+        &preset.title(field, rejected, "The resolution"),
+        format!("Your film is {w} x {h}. {}", preset.asks_for(field, &wants)),
+        "A size the festival doesn't list gets scaled by its system, or turned away.",
+        Some(
+            "Set the resolution in the export settings: Resolve Deliver page > Video > \
+             Resolution. Premiere: Export > Video > Frame Size."
+                .into(),
+        ),
+        vec![],
+    ));
+}
+
+fn named_sizes(sizes: &[(u32, u32)]) -> String {
+    or_list(
+        &sizes
+            .iter()
+            .map(|(w, h)| format!("{w} x {h}"))
+            .collect::<Vec<_>>(),
+    )
 }
 
 pub(crate) const TURNED_TITLE: &str = "Picture is stored turned";
@@ -177,7 +254,7 @@ pub(super) fn orientation(facts: &FileFacts, preset: &Preset, out: &mut Vec<Find
     if h > w {
         out.push(finding(
             CheckId::Orientation,
-            if for_cinema(preset) {
+            if preset.for_cinema() {
                 Severity::Fail
             } else {
                 Severity::Warn

@@ -1,20 +1,16 @@
 id = "cork"
-name = "Cork International Film Festival"
-summary = "ProRes or similar for the DCP they make, H.264 1080p online"
+name = "Cork: file for their DCP"
+asker = "Cork International Film Festival"
+summary = "The file Cork can turn into a DCP if you don't have one"
+kind = "festival"
 source = "https://corkfilmfest.org/submissions/"
-notes = "Published by the festival: a DCP for cinema screenings, which they will make from a ProRes or similar digital file, and H.264 at 1080p for online. A finished DCP is what they prefer for the cinema, and Preflight doesn't check DCPs. So this preset prefers ProRes, also accepts DNxHD/DNxHR and H.264, and wants at least 1080p. Not published, assumed by us: 24 or 25 fps, loudness of -23 LUFS ±2 LU, a true peak of -1 dBTP, progressive picture, and 48 kHz audio in stereo or 5.1."
+read_on = "2026-12-29"
+edition = "2027"
+covers = "Selected films, for the cinema"
+screen = "cinema"
+notes = "Cork shows DCPs. Without one, contact the festival to have it made from \"a ProRes or similar\" file. Nothing else about that file is published, so ProRes is treated as a recommendation."
+reminders = ["Contact the festival before sending a file instead of a DCP"]
+recommended = ["video-codec"]
 
 [video]
 preferred_codecs = ["prores"]
-accepted_codecs = ["dnxhd", "h264"]
-frame_rates = [24.0, 25.0]
-min_height = 1080
-progressive_only = true
-
-[audio]
-target_lufs = -23.0
-tolerance_lu = 2.0
-max_true_peak_dbtp = -1.0
-sample_rates = [48000]
-accepted_layouts = ["stereo", "5.1", "5.1(side)"]
-accepted_codecs = []

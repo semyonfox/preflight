@@ -2,6 +2,7 @@ use crate::audio::AudioAnalysis;
 use crate::layout::ChannelRole;
 use crate::preset::Preset;
 use crate::types::{CheckId, Finding, Seconds, Severity};
+use crate::vocab::Field;
 
 use super::finding;
 use super::text::round1;
@@ -26,15 +27,18 @@ pub(super) fn true_peak(a: &AudioAnalysis, preset: &Preset, out: &mut Vec<Findin
     let over = peak - max;
     out.push(finding(
         CheckId::TruePeak,
-        if over > TRUE_PEAK_FAIL_OVER_DB {
-            Severity::Fail
-        } else {
-            Severity::Warn
-        },
+        preset.severity(
+            Field::TruePeak,
+            if over > TRUE_PEAK_FAIL_OVER_DB {
+                Severity::Fail
+            } else {
+                Severity::Warn
+            },
+        ),
         "True peak over the limit",
         format!(
-            "True peak reaches {peak:.1} dBTP, {over:.1} dB over the {max:.1} dBTP limit for {}.",
-            preset.name
+            "True peak reaches {peak:.1} dBTP, {over:.1} dB over. {}",
+            preset.asks_for(Field::TruePeak, &preset.wants(Field::TruePeak))
         ),
         "Peaks over the limit clip when the file is converted for the cinema or encoded for \
          streaming.",
@@ -117,8 +121,8 @@ pub(super) fn loudness(a: &AudioAnalysis, preset: &Preset, out: &mut Vec<Finding
     let Some(target) = preset.audio.target_lufs else {
         let detail = match measured {
             Some(m) => format!(
-                "Integrated loudness is {m:.1} LUFS. {} sets no target.",
-                preset.name
+                "Integrated loudness is {m:.1} LUFS. {} doesn't state a target.",
+                preset.asker()
             ),
             None => "The mix is silent or close to it, so there's no loudness to measure.".into(),
         };
@@ -127,7 +131,11 @@ pub(super) fn loudness(a: &AudioAnalysis, preset: &Preset, out: &mut Vec<Finding
             Severity::Info,
             "Loudness",
             detail,
-            "Platforms normalise playback, so this is for reference.",
+            if preset.for_cinema() {
+                "Ask the festival if they have a target. This is for reference."
+            } else {
+                "Platforms normalise playback, so this is for reference."
+            },
             None,
             vec![],
         ));
@@ -139,8 +147,8 @@ pub(super) fn loudness(a: &AudioAnalysis, preset: &Preset, out: &mut Vec<Finding
             Severity::Fail,
             "No measurable loudness",
             format!(
-                "The mix is silent or close to it. {} wants {target:.1} LUFS.",
-                preset.name
+                "The mix is silent or close to it. {} asks for {target:.1} LUFS.",
+                preset.asker()
             ),
             "A silent soundtrack is almost always a routing or export mistake.",
             Some(
@@ -166,15 +174,19 @@ pub(super) fn loudness(a: &AudioAnalysis, preset: &Preset, out: &mut Vec<Finding
     };
     out.push(finding(
         CheckId::Loudness,
-        if diff.abs() > LOUDNESS_FAIL_LU {
-            Severity::Fail
-        } else {
-            Severity::Warn
-        },
+        preset.severity(
+            Field::Loudness,
+            if diff.abs() > LOUDNESS_FAIL_LU {
+                Severity::Fail
+            } else {
+                Severity::Warn
+            },
+        ),
         title,
         format!(
-            "Integrated loudness is {m:.1} LUFS against a target of {target:.1} LUFS \
-             ±{tolerance:.1} LU. Turn the whole mix {direction} by {:.1} dB.{}",
+            "Integrated loudness is {m:.1} LUFS. {} asks for {target:.1} LUFS, give or take \
+             {tolerance:.1}. Turn the whole mix {direction} by {:.1} dB.{}",
+            preset.asker(),
             diff.abs(),
             // only a channel the loudness standard counts: an empty LFE
             // doesn't lower the reading

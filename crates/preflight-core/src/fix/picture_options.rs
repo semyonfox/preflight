@@ -188,13 +188,22 @@ pub(super) fn picture_options(
             checks,
         );
     }
-    // offered on the note, not ticked: it's only worth doing for a file
-    // that will be played straight from a link
-    if report
+    let wrong_type = active(report, CheckId::FileType).is_some();
+    let wrong_codec = active(report, CheckId::VideoCodec).is_some();
+    let slow_start = report
         .findings
         .iter()
-        .any(|f| f.check == CheckId::FastStart)
-    {
+        .any(|f| f.check == CheckId::FastStart);
+    if wrong_type && !wrong_codec && rewraps_as_mp4(v, preset, output) {
+        push(
+            FixId::FastStart,
+            "Save it as an MP4".into(),
+            "Moves the film into an .mp4 file. The picture is copied exactly, and uncompressed sound becomes AAC, because an MP4 can't hold it.".into(),
+            vec![CheckId::FileType, CheckId::FastStart],
+        );
+    } else if slow_start {
+        // offered on the note, not ticked: it's only worth doing for a file
+        // that will be played straight from a link
         push(
             FixId::FastStart,
             "Let it play straight away online".into(),
@@ -202,35 +211,45 @@ pub(super) fn picture_options(
             vec![CheckId::FastStart],
         );
     }
+    // a converted picture goes in a new file, of a type they take
+    let retyped = |ext: &str| wrong_type && preset.file.types.iter().any(|t| t == ext);
     let playback = active(report, CheckId::Playback).is_some();
     let mut delivery_offered = false;
-    if active(report, CheckId::VideoCodec).is_some() {
-        if prefers(preset, "prores") {
-            let flavour = prores_flavour(output);
-            push(
-                FixId::Prores,
-                format!("Convert the picture to {}", flavour.name()),
-                format!(
-                    "Meets the codec rule. It can't bring back detail an earlier, smaller export lost.{}",
-                    if output.file_type == FileType::Mp4 {
-                        " MP4 can't hold ProRes, so this copy is written as .mov."
+    if wrong_codec {
+        if preset.wants_prores() {
+            if let Some(flavour) = prores_flavour(preset, output) {
+                push(
+                    FixId::Prores,
+                    format!("Convert the picture to {}", flavour.name()),
+                    format!(
+                        "Meets the codec rule. It can't bring back detail an earlier, smaller export lost.{}",
+                        if output.file_type == FileType::Mp4 {
+                            " MP4 can't hold ProRes, so this copy is written as .mov."
+                        } else {
+                            ""
+                        }
+                    ),
+                    if retyped("mov") {
+                        vec![CheckId::VideoCodec, CheckId::FileType]
                     } else {
-                        ""
-                    }
-                ),
-                vec![CheckId::VideoCodec],
-            );
-        } else if prefers(preset, "h264") {
+                        vec![CheckId::VideoCodec]
+                    },
+                );
+            }
+        } else if prefers(preset, "h264") || prefers(preset, "hevc") {
             let mut checks = vec![CheckId::VideoCodec];
             if playback {
                 checks.push(CheckId::Playback);
+            }
+            if retyped("mp4") && output.file_type != FileType::Mov {
+                checks.push(CheckId::FileType);
             }
             let format = delivery_format(preset, output);
             push(
                 FixId::H264,
                 format!("Convert the picture to {}", format.name()),
                 if format == VideoFormat::Hevc {
-                    "Makes a high-quality H.265, as chosen in Settings. It's smaller than H.264, but some browsers can't play it.".into()
+                    "Makes a high-quality H.265. It's smaller than H.264, but some browsers can't play it.".into()
                 } else {
                     "Makes a high-quality H.264 that uploads and plays everywhere.".into()
                 },
@@ -252,6 +271,13 @@ pub(super) fn picture_options(
             vec![CheckId::Playback],
         );
     }
+}
+
+/// an H.264 or H.265 picture can move into an mp4 as it is
+fn rewraps_as_mp4(v: &VideoFacts, preset: &Preset, output: &Output) -> bool {
+    output.file_type != FileType::Mov
+        && matches!(v.codec.as_str(), "h264" | "hevc")
+        && preset.file.types.iter().any(|t| t == "mp4")
 }
 
 fn fmt_short(seconds: f64) -> String {

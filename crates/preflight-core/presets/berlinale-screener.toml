@@ -1,0 +1,34 @@
+id = "berlinale-screener"
+name = "Berlinale: selection screener"
+asker = "Berlinale"
+summary = "The MP4 you upload so the Berlinale can consider your film"
+kind = "festival"
+source = "https://www.berlinale.de/en/film-entry/technical-specifications/selection-screener.html"
+read_on = "2026-12-29"
+edition = "2027"
+covers = "All films, the file you upload for selection"
+screen = "online"
+notes = "The file type, codecs, frame rate and size limit are requirements. The festival only suggests the resolution, bitrates and sample rate."
+reminders = [
+  "Subtitles in English, burned into the picture, unless the film is in English",
+  "A file name of 25 characters or fewer, with only plain letters and numbers",
+  "AAC at 320 kb/s (suggested)",
+]
+recommended = ["resolution", "bitrate", "sample-rate"]
+
+[file]
+types = ["mp4"]
+max_gb = 10
+
+[video]
+preferred_codecs = ["h264"]
+frame_sizes = ["1920x1080"]
+frame_rates = [24.0, 25.0, 30.0]
+progressive_only = true
+min_mbps = 10
+max_mbps = 10
+
+[audio]
+accepted_codecs = ["aac"]
+accepted_layouts = ["stereo"]
+sample_rates = [48000]

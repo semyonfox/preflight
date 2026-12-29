@@ -1,20 +1,17 @@
 id = "galway-fleadh"
-name = "Galway Film Fleadh"
-summary = "ProRes or H.264, 24 or 25 fps, 1080p or bigger"
+name = "Galway Film Fleadh: shorts for screening"
+asker = "Galway Film Fleadh"
+summary = "The file a selected short sends to be shown"
+kind = "festival"
 source = "https://filmfreeway.com/GalwayFilmFleadh"
-notes = "The festival doesn't publish a format for the 2027 season: selected films get the full specs after selection, so follow those over this. What we check is our assumption: ProRes (422 or 422 LT) preferred, H.264 accepted, 24 or 25 fps, at least 1080p, progressive, loudness of -23 LUFS ±2 LU, a true peak of -1 dBTP and 48 kHz audio in stereo or 5.1. Entries upload through FilmFreeway, which takes files up to 10 GB. Last checked 25 December 2026."
+read_on = "2026-12-29"
+edition = "2027"
+covers = "Selected short films, the screening file"
+screen = "cinema"
+notes = "The festival publishes this for short films only. Selected features are sent their own instructions. It turns your file into a DCP, and takes a DCP only from a professional lab. To enter, use the FilmFreeway preset, and keep the upload under the festival's own 10 GB limit."
+reminders = ["Titles and subtitles inside the broadcast safe area"]
 
 [video]
-preferred_codecs = ["prores"]
-accepted_codecs = ["h264"]
+preferred_codecs = ["prores-422", "prores-422-lt"]
+accepted_codecs = ["prores", "h264"]
 frame_rates = [24.0, 25.0]
-min_height = 1080
-progressive_only = true
-
-[audio]
-target_lufs = -23.0
-tolerance_lu = 2.0
-max_true_peak_dbtp = -1.0
-sample_rates = [48000]
-accepted_layouts = ["stereo", "5.1", "5.1(side)"]
-accepted_codecs = []

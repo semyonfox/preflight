@@ -1,15 +1,22 @@
 use crate::preset::Preset;
 use crate::types::{AudioFacts, CheckId, FileFacts, Finding, Severity, VideoFacts};
 
-use super::container::for_cinema;
+use crate::vocab::{self, Field, codec_fits, video_name};
+
 use super::finding;
-use super::text::{fmt_khz, fmt_rate, listed, or_list, plural};
+use super::text::{fmt_khz, fmt_rate, listed, plural};
 
 fn codec_fix(codec: &str) -> String {
     match codec {
-        "prores" => "Resolve Deliver page: Format QuickTime, Codec Apple ProRes 422 HQ. \
-                     Premiere: Export > Format QuickTime, Video Codec Apple ProRes 422 HQ."
-            .into(),
+        c if c.starts_with("prores") => format!(
+            "Resolve Deliver page: Format QuickTime, Codec Apple {0}. \
+             Premiere: Export > Format QuickTime, Video Codec Apple {0}.",
+            if c == "prores" {
+                "ProRes 422 HQ".into()
+            } else {
+                vocab::name_of(Field::VideoCodec, c)
+            }
+        ),
         "dnxhd" => "Resolve Deliver page: Format QuickTime or MXF OP1A, Codec DNxHR HQ. \
                     Premiere: Export > Format QuickTime, Video Codec DNxHR/DNxHD."
             .into(),
@@ -19,7 +26,10 @@ fn codec_fix(codec: &str) -> String {
         "hevc" => "Resolve Deliver page: Format MP4, Codec H.265. \
                    Premiere: Export > Format HEVC (H.265)."
             .into(),
-        other => format!("Re-export with the {other} codec."),
+        other => format!(
+            "Export again as {}.",
+            vocab::name_of(Field::VideoCodec, other)
+        ),
     }
 }
 
@@ -41,7 +51,7 @@ pub(super) fn video_codec(facts: &FileFacts, preset: &Preset, out: &mut Vec<Find
         return;
     };
     let spec = &preset.video;
-    if listed(&spec.preferred_codecs, &v.codec) {
+    if spec.preferred_codecs.iter().any(|c| codec_fits(c, v)) {
         return;
     }
     let target = spec
@@ -51,7 +61,7 @@ pub(super) fn video_codec(facts: &FileFacts, preset: &Preset, out: &mut Vec<Find
     let Some(target) = target else {
         return;
     };
-    if listed(&spec.accepted_codecs, &v.codec) {
+    if spec.accepted_codecs.iter().any(|c| codec_fits(c, v)) {
         // with nothing preferred, accepted is all there is to say
         if spec.preferred_codecs.is_empty() {
             return;
@@ -61,31 +71,25 @@ pub(super) fn video_codec(facts: &FileFacts, preset: &Preset, out: &mut Vec<Find
             Severity::Info,
             "Video codec accepted but not preferred",
             format!(
-                "Video is {}. {} accepts it but prefers {}.",
-                codec_name(&v.codec),
-                preset.name,
-                or_list(&names(&spec.preferred_codecs))
+                "Your file is {}. {} takes it, but prefers {}.",
+                video_name(v),
+                preset.asker(),
+                preset.prefers_codecs()
             ),
             "They'll take it, but the preferred codec is what their lab is set up for.",
             Some(codec_fix(target)),
             vec![],
         ));
     } else {
-        let wanted: Vec<String> = spec
-            .preferred_codecs
-            .iter()
-            .chain(&spec.accepted_codecs)
-            .cloned()
-            .collect();
+        let field = Field::VideoCodec;
         out.push(finding(
             CheckId::VideoCodec,
-            Severity::Fail,
-            "Video codec not accepted",
+            preset.severity(field, Severity::Fail),
+            &preset.title(field, "Video codec not accepted", "The video codec"),
             format!(
-                "Video is {}. {} wants {}.",
-                codec_name(&v.codec),
-                preset.name,
-                or_list(&names(&wanted))
+                "Your file is {}. {}",
+                video_name(v),
+                preset.asks_for(field, &preset.wants(field))
             ),
             "A file in the wrong codec gets rejected, or re-encoded by someone else at a cost \
              to quality.",
@@ -116,20 +120,30 @@ pub(super) fn audio_codec(stream: &AudioFacts, preset: &Preset, out: &mut Vec<Fi
          Premiere: Export > Audio > Audio Format Uncompressed."
             .to_string()
     } else {
-        format!("Re-export with the audio as {}.", or_list(accepted))
+        format!(
+            "Export again with the sound as {}.",
+            preset.wants(Field::AudioCodec)
+        )
     };
     out.push(finding(
         CheckId::AudioCodec,
-        Severity::Fail,
-        "Audio codec not accepted",
-        format!(
-            "Audio is {}. {} accepts {}.",
-            codec_name(&stream.codec),
-            preset.name,
-            or_list(&names(accepted))
+        preset.severity(Field::AudioCodec, Severity::Fail),
+        &preset.title(
+            Field::AudioCodec,
+            "Audio codec not accepted",
+            "The audio codec",
         ),
-        "The wrong audio codec gets the file rejected, and lossy audio like AAC can't get its \
-         detail back when the master is made.",
+        format!(
+            "The sound is {}. {}",
+            codec_name(&stream.codec),
+            preset.asks_for(Field::AudioCodec, &preset.wants(Field::AudioCodec))
+        ),
+        if preset.accepts_pcm() {
+            "The wrong audio codec gets the file rejected, and lossy audio like AAC can't get its \
+             detail back when the master is made."
+        } else {
+            "An upload site or player can refuse sound it doesn't know, or play the film silent."
+        },
         Some(fix),
         vec![],
     ));
@@ -143,16 +157,18 @@ pub(super) fn sample_rate(stream: &AudioFacts, preset: &Preset, out: &mut Vec<Fi
     if rates.contains(&stream.sample_rate) {
         return;
     }
-    let wanted: Vec<String> = rates.iter().map(|r| fmt_khz(*r)).collect();
     out.push(finding(
         CheckId::SampleRate,
-        Severity::Fail,
-        "Audio sample rate not accepted",
+        preset.severity(Field::SampleRate, Severity::Fail),
+        &preset.title(
+            Field::SampleRate,
+            "Audio sample rate not accepted",
+            "The sample rate",
+        ),
         format!(
-            "Audio is {}. {} accepts {}.",
+            "The sound is {}. {}",
             fmt_khz(stream.sample_rate),
-            preset.name,
-            or_list(&wanted)
+            preset.asks_for(Field::SampleRate, &preset.wants(Field::SampleRate))
         ),
         "A different sample rate gets converted by the festival's tools, which can drift out \
          of sync or add artefacts.",
@@ -193,7 +209,56 @@ pub(crate) fn video_bitrate(facts: &FileFacts, v: &VideoFacts) -> Option<u64> {
     total.checked_sub(audio).filter(|b| *b > 0)
 }
 
-pub(super) fn bitrate(facts: &FileFacts, audio: Option<&AudioFacts>, out: &mut Vec<Finding>) {
+/// the festival's own number. true when it states one, and then ours isn't
+/// worth a second opinion
+fn asked_bitrate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding>) -> bool {
+    let Some((low, high)) = preset.video.mbps_range() else {
+        return false;
+    };
+    let Some(bps) = facts.video.as_ref().and_then(|v| video_bitrate(facts, v)) else {
+        return true;
+    };
+    let mbps = bps as f64 / 1e6;
+    if (low..=high).contains(&mbps) {
+        return true;
+    }
+    let (rejected, why) = if mbps < low {
+        (
+            "Video bitrate too low",
+            "Low bitrate shows as blocky shadows, banding in skies and smeared motion on a big screen.",
+        )
+    } else {
+        (
+            "Video bitrate too high",
+            "The festival's site may refuse the file, or make a smaller copy of it with some loss in quality.",
+        )
+    };
+    let field = Field::Bitrate;
+    out.push(finding(
+        CheckId::Bitrate,
+        preset.severity(field, Severity::Fail),
+        &preset.title(field, rejected, "The video bitrate"),
+        format!(
+            "Your file is {mbps:.1} Mb/s. {}",
+            preset.asks_for(field, &preset.wants(field))
+        ),
+        why,
+        Some(format!(
+            "Set the bitrate in the export settings to {}.",
+            preset.wants(field)
+        )),
+        vec![],
+    ));
+    true
+}
+
+pub(super) fn bitrate(
+    facts: &FileFacts,
+    preset: &Preset,
+    audio: Option<&AudioFacts>,
+    out: &mut Vec<Finding>,
+) {
+    let asked = asked_bitrate(facts, preset, out);
     if let Some(v) = &facts.video {
         if v.codec == "prores" && v.profile.as_deref().is_some_and(|p| p.contains("Proxy")) {
             out.push(finding(
@@ -212,6 +277,7 @@ pub(super) fn bitrate(facts: &FileFacts, audio: Option<&AudioFacts>, out: &mut V
             .map(|(_, f)| *f);
         let fps = v.frame_rate.as_f64();
         if let (Some(factor), Some(bps)) = (factor, video_bitrate(facts, v))
+            && !asked
             && fps > 0.0
             && v.width > 0
             && v.height > 0
@@ -293,17 +359,6 @@ pub(super) fn codec_name(codec: &str) -> &str {
     }
 }
 
-fn names(codecs: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for c in codecs {
-        let n = codec_name(c).to_string();
-        if !out.contains(&n) {
-            out.push(n);
-        }
-    }
-    out
-}
-
 /// H.264 or HEVC in a flavour most players can't decode in hardware
 fn exotic_delivery(v: &VideoFacts) -> Option<&'static str> {
     if !matches!(v.codec.as_str(), "h264" | "hevc") {
@@ -330,7 +385,12 @@ pub(super) fn playback(facts: &FileFacts, preset: &Preset, out: &mut Vec<Finding
         return;
     };
     // a master destination already fails the codec itself
-    if for_cinema(preset) && !listed(&preset.video.accepted_codecs, &v.codec) {
+    let spec = &preset.video;
+    if preset.for_cinema()
+        && !spec.preferred_codecs.is_empty()
+        && !listed(&spec.accepted_codecs, &v.codec)
+        && !listed(&spec.preferred_codecs, &v.codec)
+    {
         return;
     }
     let codec = if v.codec == "h264" { "H.264" } else { "HEVC" };

@@ -47,7 +47,7 @@ fn audio_codec_rules() {
     assert!(
         of(&out, CheckId::AudioCodec)[0]
             .detail
-            .contains("Audio is AAC.")
+            .contains("The sound is AAC.")
     );
     assert!(
         of(&out, CheckId::AudioCodec)[0]
@@ -349,4 +349,34 @@ fn a_shifted_sound_track_is_one_card_not_two() {
     let out = run_audio(&f, &master(), &a);
     assert!(of(&out, CheckId::AudioVideoLength).is_empty(), "{out:#?}");
     assert_eq!(of(&out, CheckId::SoundSync).len(), 1);
+}
+
+#[test]
+fn a_festivals_own_words_decide_what_fails() {
+    let a = stereo_analysis();
+    let galway = preset::load("galway-fleadh").unwrap();
+    let mut f = master_facts();
+    let codec = |f: &mut FileFacts, codec: &str, profile: &str| {
+        let v = f.video.as_mut().unwrap();
+        (v.codec, v.profile) = (codec.into(), Some(profile.into()));
+        severities(&run_audio(f, &galway, &a), CheckId::VideoCodec)
+    };
+    assert_eq!(codec(&mut f, "prores", "LT"), vec![]);
+    assert_eq!(codec(&mut f, "prores", "HQ"), vec![Severity::Info]);
+    assert_eq!(codec(&mut f, "mpeg2video", "Main"), vec![Severity::Fail]);
+
+    let berlinale = preset::load("berlinale-screener").unwrap();
+    f.path = "film.mov".into();
+    f.size_bytes = 10_500_000_000;
+    let out = run_audio(&f, &berlinale, &a);
+    assert_eq!(severities(&out, CheckId::FileType), vec![Severity::Fail]);
+    // 10 GB counted in 1024s is 10.7
+    assert_eq!(severities(&out, CheckId::FileSize), vec![Severity::Warn]);
+    f.size_bytes = 11_000_000_000;
+    let out = run_audio(&f, &berlinale, &a);
+    assert_eq!(severities(&out, CheckId::FileSize), vec![Severity::Fail]);
+    // only suggested, so a different sample rate is no failure
+    f.audio[0].sample_rate = 44100;
+    let out = run_audio(&f, &berlinale, &a);
+    assert_eq!(severities(&out, CheckId::SampleRate), vec![Severity::Info]);
 }

@@ -5,12 +5,12 @@ use crate::audio::channels::{self, StereoKind};
 use crate::layout::{self, ChannelRole};
 use crate::preset::Preset;
 use crate::types::{AudioFacts, CheckId, Finding, FrameRate, Severity, TimeRange, is_untagged};
+use crate::vocab::{Field, name_of};
 
 use super::balance::faint_room_tone;
 use super::finding;
 use super::text::{
-    capitalise, channel_label, channel_noun, channel_phrase, list_ranges, listed, or_list, plural,
-    stretches,
+    capitalise, channel_label, channel_noun, channel_phrase, list_ranges, listed, plural, stretches,
 };
 
 const MONO_SUM_LOSS_WARN_DB: f64 = -6.0;
@@ -43,22 +43,22 @@ pub(super) fn channel_layout(
             .collect::<Option<Vec<u16>>>()
             .is_none_or(|counts| counts.contains(&stream.channels));
         let tag = stream.layout.as_deref().filter(|t| !is_untagged(Some(t)));
+        let wants = preset.wants(Field::Channels);
         let channels = plural(usize::from(stream.channels), "channel", "channels");
         let not_accepted = |delivered: String| {
             finding(
                 CheckId::ChannelLayout,
-                Severity::Fail,
-                "Audio layout not accepted",
-                format!(
-                    "{delivered}. {} accepts {}.",
-                    preset.name,
-                    or_list(accepted)
+                preset.severity(Field::Channels, Severity::Fail),
+                &preset.title(
+                    Field::Channels,
+                    "Audio channels not accepted",
+                    "The number of audio channels",
                 ),
+                format!("{delivered}. {}", preset.asks_for(Field::Channels, &wants)),
                 "A layout the festival doesn't list gets downmixed by their system or rejected.",
                 Some(format!(
-                    "Deliver {}: in Resolve set the main bus format in Fairlight and pick that \
-                     bus on the Deliver page. In Premiere use Export > Audio > Channels.",
-                    or_list(accepted)
+                    "Deliver {wants}: in Resolve set the main bus format in Fairlight and pick that \
+                     bus on the Deliver page. In Premiere use Export > Audio > Channels."
                 )),
                 vec![],
             )
@@ -83,7 +83,10 @@ pub(super) fn channel_layout(
                 vec![],
             )),
             Some(tag) if !listed(accepted, tag) => {
-                out.push(not_accepted(format!("Audio is {tag} ({channels})")));
+                out.push(not_accepted(format!(
+                    "The sound is {} ({channels})",
+                    name_of(Field::Channels, tag)
+                )));
             }
             Some(_) => {}
         }

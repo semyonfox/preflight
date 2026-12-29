@@ -3,7 +3,7 @@
 function showDestination() {
   $("#presets").value = state.preset;
   const preset = state.presets.find((p) => p.id === state.preset);
-  $("#preset-note").textContent = preset?.summary || "";
+  $("#preset-note").textContent = preset ? presetLine(preset) : "";
 }
 
 async function loadPresets() {
@@ -21,10 +21,9 @@ async function loadPresets() {
     $("#retry-presets").focus();
     return;
   }
-  if (!state.presets.some((p) => p.id === state.preset)) state.preset = state.presets[0].id;
-  fillSelect($("#presets"), state.presets, state.preset);
-  showDestination();
+  showPresets();
   $("#presets").disabled = false;
+  $("#preset-asks").disabled = false;
   $("#drop").disabled = false;
   if (retry) $("#drop").focus();
   const opened = await api.openedFile().catch(() => null);
@@ -126,6 +125,7 @@ async function choose() {
 
 function wire() {
   settings.wire();
+  wirePresets();
   $("#drop").addEventListener("click", choose);
   $("#again").addEventListener("click", () => {
     state.outcome = null;
@@ -135,9 +135,7 @@ function wire() {
   $("#retry-presets").addEventListener("click", loadPresets);
   for (const select of [$("#presets"), $("#verdict-preset")]) {
     select.addEventListener("change", () => {
-      state.preset = select.value;
-      localStorage.setItem("preflight.preset", state.preset);
-      showDestination();
+      choosePreset(select.value);
       if (select.id === "verdict-preset" && state.path) runCheck(state.path);
     });
   }
@@ -196,6 +194,12 @@ function wire() {
     drop: (paths) => {
       drop.removeAttribute("data-over");
       if (!paths.length) return;
+      const sheet = paths.find((p) => /\.toml$/i.test(p));
+      if (sheet) {
+        importPreset(sheet);
+        return;
+      }
+      if ($("#screen-edit").hasAttribute("data-active")) return;
       if ($("#screen-checking").hasAttribute("data-active")) {
         note(`Still working on ${$("#checking-file").textContent}. Stop it first, or drop the new film when it's done.`);
         return;

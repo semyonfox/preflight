@@ -26,6 +26,7 @@ function loadOutput() {
 
 const state = {
   presets: [],
+  vocabulary: [],
   preset: localStorage.getItem("preflight.preset") || "festival-master",
   editor: localStorage.getItem("preflight.editor") || "resolve",
   path: null,
@@ -46,6 +47,15 @@ function tauriApi() {
   const { listen } = window.__TAURI__.event;
   return {
     presets: () => invoke("presets"),
+    vocabulary: () => invoke("vocabulary"),
+    presetForm: (id) => invoke("preset_form", { id }),
+    savePreset: (form, id) => invoke("save_preset", { form, id }),
+    deletePreset: (id) => invoke("delete_preset", { id }),
+    exportPreset: (id, path) => invoke("export_preset", { id, path }),
+    importPreset: (path) => invoke("import_preset", { path }),
+    readSheet: (text) => invoke("read_sheet", { text }),
+    matchChoice: (field, text) => invoke("match_choice", { field, text }),
+    openSource: (id) => invoke("open_source", { id }),
     check: (path, preset, output, gpu, attempt) => invoke("check", { path, preset, output, gpu, attempt }),
     replan: (preset, output) => invoke("replan", { preset, output }),
     fix: (path, preset, fixes, output, gpu, attempt) => invoke("fix", { path, preset, fixes, output, gpu, attempt }),
@@ -70,6 +80,10 @@ function tauriApi() {
         // gtk's patterns are case-sensitive, and cameras write .MOV
         filters: [{ name: "Video", extensions: VIDEO_EXTENSIONS.flatMap((e) => [e, e.toUpperCase()]) }],
       }),
+    pickPreset: () =>
+      window.__TAURI__.dialog.open({ multiple: false, directory: false, filters: [{ name: "Preflight preset", extensions: ["toml"] }] }),
+    pickPresetTarget: (name) =>
+      window.__TAURI__.dialog.save({ defaultPath: `${name}.toml`, filters: [{ name: "Preflight preset", extensions: ["toml"] }] }),
     pickFolder: () => window.__TAURI__.dialog.open({ multiple: false, directory: true }),
     onDrop: (handlers) =>
       window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {

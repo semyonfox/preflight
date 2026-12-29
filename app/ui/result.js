@@ -31,14 +31,7 @@ function renderHeadline(items) {
 }
 
 function fillSelect(select, items, chosen) {
-  select.replaceChildren();
-  for (const { id, name } of items) {
-    const opt = document.createElement("option");
-    opt.value = id;
-    opt.textContent = name;
-    opt.selected = id === chosen;
-    select.append(opt);
-  }
+  select.replaceChildren(...items.map(({ id, name }) => new Option(name, id, false, id === chosen)));
 }
 
 function renderResult() {
@@ -47,8 +40,8 @@ function renderResult() {
   pictures.reset(r.file.path);
   opened = { key: null, moment: 0 };
   $("#verdict-file").textContent = baseName(r.file.path);
-  const known = state.presets.some((p) => p.id === r.preset.id);
-  fillSelect($("#verdict-preset"), known ? state.presets : [...state.presets, r.preset], r.preset.id);
+  fillPresets($("#verdict-preset"), r.preset);
+  renderReminders($("#reminders"), state.presets.find((p) => p.id === r.preset.id)?.reminders || []);
   fillSelect($("#verdict-editor"), EDITORS, state.editor);
   const fixBtn = $("#fix-open");
   fixBtn.hidden = o.fixes.length === 0;

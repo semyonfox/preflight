@@ -3,6 +3,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod presets;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,7 +16,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use preflight_core::fix::{self, FixEstimate, FixId, FixOption, Output, SoundWrite};
 use preflight_core::guides::{self, Guide};
 use preflight_core::pipeline::{self, Progress, Stage};
-use preflight_core::preset::{self, Preset};
+use preflight_core::preset::Preset;
 use preflight_core::preview;
 use preflight_core::report::Report;
 use preflight_core::runs::{Completion, Runs};
@@ -146,13 +148,6 @@ fn shown(state: &AppState) -> CmdResult<Report> {
         .as_ref()
         .map(|s| s.report.clone())
         .ok_or_else(|| "nothing has been checked yet".to_string().into())
-}
-
-#[derive(Serialize)]
-struct PresetInfo {
-    id: String,
-    name: String,
-    summary: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -325,18 +320,6 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn presets() -> Vec<PresetInfo> {
-    preset::bundled()
-        .into_iter()
-        .map(|p| PresetInfo {
-            id: p.id,
-            name: p.name,
-            summary: p.summary,
-        })
-        .collect()
-}
-
-#[tauri::command]
 async fn check(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -357,7 +340,7 @@ async fn check(
     let measured = cached.is_none();
     let result = async {
         if let Some((known, carried)) = cached {
-            let preset = preset::load(&preset)?;
+            let preset = presets::load(&preset)?;
             let mut report = pipeline::judge(known.into(), &preset);
             fix::restore_carried(&mut report, &carried);
             return Ok(outcome(report, &preset, &output));
@@ -365,7 +348,7 @@ async fn check(
         let progress = emitter(&app, attempt);
         blocking(move || {
             let tools = Tools::locate()?;
-            let preset = preset::load(&preset)?;
+            let preset = presets::load(&preset)?;
             let opts = pipeline::Options {
                 gpu: gpu.unwrap_or(true),
                 ..pipeline::Options::new(&preset)
@@ -395,7 +378,7 @@ async fn check(
 async fn replan(state: State<'_, AppState>, preset: String, output: Output) -> CmdResult<Outcome> {
     let report = shown(&state)?;
     blocking(move || {
-        let preset = preset::load(&preset)?;
+        let preset = presets::load(&preset)?;
         Ok(outcome(report, &preset, &output))
     })
     .await
@@ -434,7 +417,7 @@ async fn fix(
             .filter(|s| s.report.file.path == path && s.key.is_some() && s.key == now)
             .map(|s| s.report);
         let tools = Tools::locate()?;
-        let preset = preset::load(&preset)?;
+        let preset = presets::load(&preset)?;
         // the fix plan needs the measurements, so re-check if the window
         // somehow lost the report it showed
         let report = match source {
@@ -531,7 +514,7 @@ async fn size_check(
 ) -> CmdResult<SizeCheck> {
     let report = shown(&state)?;
     blocking(move || {
-        let preset = preset::load(&preset)?;
+        let preset = presets::load(&preset)?;
         let bytes = fix::estimated_size(&report, &preset, &fixes, &output);
         let sound = fix::sound_written(&report, &preset, &fixes, &output);
         let folder = output
@@ -558,7 +541,7 @@ async fn estimate(
     let _busy = Busy::start(&state.busy);
     blocking(move || {
         let tools = Tools::locate()?;
-        let preset = preset::load(&preset)?;
+        let preset = presets::load(&preset)?;
         let output = Output {
             cpu_only: !gpu.unwrap_or(true),
             ..output
@@ -654,8 +637,21 @@ fn main() {
             ),
             ..AppState::default()
         })
+        .setup(|app| {
+            presets::open_library(app.path().app_config_dir()?.join("presets"));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
-            presets,
+            presets::presets,
+            presets::vocabulary,
+            presets::preset_form,
+            presets::save_preset,
+            presets::delete_preset,
+            presets::export_preset,
+            presets::import_preset,
+            presets::read_sheet,
+            presets::match_choice,
+            presets::open_source,
             check,
             replan,
             fix,
@@ -740,7 +736,7 @@ mod tests {
             seconds: 1.0,
             decoded_on: None,
         };
-        let preset = preset::load("festival-master").expect("bundled preset");
+        let preset = presets::load("festival-master").expect("bundled preset");
         pipeline::judge(m, &preset)
     }
 
