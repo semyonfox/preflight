@@ -54,10 +54,16 @@ and CLI do not gain them.
 ZIP uses only deflate support, without its default compression formats or
 AES feature. These add eight packages to the existing desktop lockfile,
 without upgrading any existing package. Their licences allow inclusion in
-the MIT app. PDF.js adds 1,875,534 bytes of vendored assets, including its
+the MIT app. PDF.js adds 1,876,038 bytes of vendored assets, including its
 Apache licence text and update instructions. The API and parser are loaded
 only when someone reads a PDF. Release licence collection must use the new
 lockfile for the Rust dependencies too.
+
+On Ubuntu 24.04, matching stripped release executables were 13,451,456
+bytes before and 14,267,736 bytes after: an increase of 816,280 bytes
+(0.78 MiB). These executables embed the frontend assets, so that comparison
+includes PDF.js. Both used `CARGO_PROFILE_RELEASE_STRIP=symbols` and two
+Cargo jobs. AppImage and installer size changes have not been measured.
 
 ## Public sheets used for verification
 
