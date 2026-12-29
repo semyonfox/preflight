@@ -61,6 +61,9 @@ function tauriApi() {
     exportPreset: (id, path) => invoke("export_preset", { id, path }),
     importPreset: (path) => invoke("import_preset", { path }),
     readSheet: (text) => invoke("read_sheet", { text }),
+    importSheet: async (path) => /\.pdf$/i.test(path)
+      ? pdfSheet(await invoke("sheet_pdf", { path }))
+      : invoke("import_sheet", { path }),
     matchChoice: (field, text) => invoke("match_choice", { field, text }),
     openSource: (id) => invoke("open_source", { id }),
     check: (path, preset, output, gpu, attempt) => invoke("check", { path, preset, output, gpu, attempt }),
@@ -95,6 +98,14 @@ function tauriApi() {
       return window.__TAURI__.dialog.save({ defaultPath: folder ? `${folder}/${name}.toml` : `${name}.toml`, filters: PRESET_FILES });
     },
     pickFolder: async () => window.__TAURI__.dialog.open({ defaultPath: await startFolder(), multiple: false, directory: true }),
+    pickSheet: async () =>
+      window.__TAURI__.dialog.open({
+        defaultPath: await startFolder(),
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Festival rules", extensions: ["pdf", "docx", "txt", "PDF", "DOCX", "TXT"] }],
+      }),
+
     onDrop: (handlers) =>
       window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
         const p = e.payload;

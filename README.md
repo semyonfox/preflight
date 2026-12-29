@@ -160,6 +160,18 @@ as a reminder that shows with every result. Each field also takes any name
 for a thing, so AVC, x264 and MPEG-4 Part 10 all find H.264. It matches
 words and numbers on your computer and guesses at nothing.
 
+If the festival gives you a file, **Choose a rules file** reads a PDF,
+Word (.docx) or plain text (.txt) file. You can drop it on the window too.
+It fills the same fields and shows the extracted text above them. Check
+that text against the sheet, especially tables and documents with separate
+rules for cinema and online screenings. You can correct the text and use
+**Fill in the fields** again, or change any field yourself.
+
+Nothing is uploaded. Files must be under 10 MB, and the reader stops after
+ten seconds. It reads text already in a PDF, so a scan needs a text version
+or pasting instead. Password-protected and damaged files offer the same
+option. Older Word .doc files need saving as .docx first.
+
 **Save to a file** writes a preset to send to someone. They open it with
 **Open a preset file** or drop it on the window. Your own presets are TOML
 files in the app's settings folder (`~/.config/ie.semyon.preflight/presets`

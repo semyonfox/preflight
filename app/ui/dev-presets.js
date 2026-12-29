@@ -97,6 +97,9 @@
     }),
     openSource: async () => {},
     pickPreset: async () => "/home/you/shared.toml",
+    pickSheet: async () => {
+      throw new Error("Open the desktop app to read a rules file. You can paste text below in this preview.");
+    },
     pickPresetTarget: async (name) => `/home/you/${name}.toml`,
   });
 })();
