@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use preflight_core::preset::{self, Ask, Form, Kind, Library, Preset, Screen};
 use preflight_core::sheet::{self, Matches, Reading};
+use preflight_core::tools::without_appimage;
 use preflight_core::vocab::{FIELDS, Field, FieldInfo};
 use serde::Serialize;
 
@@ -137,7 +138,13 @@ pub async fn open_source(id: String) -> CmdResult<()> {
         if !(source.starts_with("https://") || source.starts_with("http://")) {
             return Err(String::from("this preset has no web page").into());
         }
-        Ok(tauri_plugin_opener::open_url(source, None::<&str>)?)
+        for mut cmd in open::commands(source) {
+            without_appimage(&mut cmd);
+            if cmd.status().is_ok_and(|s| s.success()) {
+                return Ok(());
+            }
+        }
+        Err(String::from("nothing on this computer opens web pages").into())
     })
     .await
 }

@@ -1,0 +1,15 @@
+Rust libraries in Preflight, and their licences.
+The source of each one is at https://crates.io/crates/NAME/VERSION
+
+{{#each licenses}}
+================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

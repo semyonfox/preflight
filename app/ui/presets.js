@@ -177,7 +177,8 @@ function showPreset(id) {
   show("screen-preset", "#preset-title");
 }
 
-function said(text) {
+function said(text, good = false) {
+  $("#preset-said").className = good ? "preset-saved" : "error";
   $("#preset-said").textContent = text;
   $("#preset-said").hidden = false;
 }
@@ -199,7 +200,7 @@ async function exportPreset(p) {
   const path = await api.pickPresetTarget(p.name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim());
   if (!path) return;
   await api.exportPreset(p.id, path);
-  said(`Saved as ${baseName(path)}. Send it to anyone who has Preflight.`);
+  said(`Saved as ${baseName(path)}. Send it to anyone who has Preflight.`, true);
 }
 
 async function removePreset(p) {

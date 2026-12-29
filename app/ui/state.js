@@ -9,6 +9,7 @@ const EDITORS = [
 ];
 
 const VIDEO_EXTENSIONS = ["mov", "mp4", "m4v", "mxf", "mkv", "avi", "webm"];
+const PRESET_FILES = [{ name: "Preflight preset", extensions: ["toml"] }];
 
 const api = window.__TAURI__ ? tauriApi() : window.PreflightDev.api;
 
@@ -42,6 +43,12 @@ const state = {
 
 const $ = (sel) => document.querySelector(sel);
 
+// an AppImage runs from its own read-only folder, where linux's file windows
+// would open. the others remember the last folder
+function startFolder() {
+  return navigator.userAgent.includes("Linux") ? window.__TAURI__.path.homeDir().catch(() => undefined) : undefined;
+}
+
 function tauriApi() {
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
@@ -73,18 +80,21 @@ function tauriApi() {
     onFirstLook: (fn) => listen("first-look", (e) => fn(e.payload)),
     // macOS hands "open with" films over while the app is running
     onOpened: (fn) => listen("opened", (e) => fn(e.payload)),
-    pickFile: () =>
+    pickFile: async () =>
       window.__TAURI__.dialog.open({
+        defaultPath: await startFolder(),
         multiple: false,
         directory: false,
         // gtk's patterns are case-sensitive, and cameras write .MOV
         filters: [{ name: "Video", extensions: VIDEO_EXTENSIONS.flatMap((e) => [e, e.toUpperCase()]) }],
       }),
-    pickPreset: () =>
-      window.__TAURI__.dialog.open({ multiple: false, directory: false, filters: [{ name: "Preflight preset", extensions: ["toml"] }] }),
-    pickPresetTarget: (name) =>
-      window.__TAURI__.dialog.save({ defaultPath: `${name}.toml`, filters: [{ name: "Preflight preset", extensions: ["toml"] }] }),
-    pickFolder: () => window.__TAURI__.dialog.open({ multiple: false, directory: true }),
+    pickPreset: async () =>
+      window.__TAURI__.dialog.open({ defaultPath: await startFolder(), multiple: false, directory: false, filters: PRESET_FILES }),
+    pickPresetTarget: async (name) => {
+      const folder = await startFolder();
+      return window.__TAURI__.dialog.save({ defaultPath: folder ? `${folder}/${name}.toml` : `${name}.toml`, filters: PRESET_FILES });
+    },
+    pickFolder: async () => window.__TAURI__.dialog.open({ defaultPath: await startFolder(), multiple: false, directory: true }),
     onDrop: (handlers) =>
       window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
         const p = e.payload;

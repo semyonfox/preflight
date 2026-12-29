@@ -21,7 +21,7 @@
   "app/ui/result.js": 2,
   "app/ui/settings.js": 2,
   "app/ui/spec.js": 3,
-  "app/ui/state.js": 6,
+  "app/ui/state.js": 8,
   "app/ui/style.css": 3,
   "crates/preflight-cli/src/main.rs": 52,
   "crates/preflight-core/Cargo.toml": 1,
@@ -103,10 +103,11 @@
   "crates/preflight-core/src/sheet/segment.rs": 16,
   "crates/preflight-core/src/sheet/tokens.rs": 8,
   "crates/preflight-core/src/sheet/words.rs": 4,
-  "crates/preflight-core/src/tools.rs": 32,
+  "crates/preflight-core/src/tools.rs": 34,
   "crates/preflight-core/src/types.rs": 30,
   "crates/preflight-core/src/vocab.rs": 12,
   "crates/preflight-core/tests/common/mod.rs": 19,
   "crates/preflight-core/tests/end_to_end.rs": 3,
-  "crates/preflight-core/tests/fix.rs": 51
+  "crates/preflight-core/tests/fix.rs": 51,
+  "scripts/release-linux.sh": 6
 }

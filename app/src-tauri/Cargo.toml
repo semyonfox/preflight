@@ -1,6 +1,6 @@
 [package]
 name = "preflight-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 base64 = "0.23"
 fs4 = "1"
+open = "5"
 preflight-core = { path = "../../crates/preflight-core" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
