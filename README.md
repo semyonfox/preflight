@@ -8,18 +8,28 @@ Working title.
 
 ## Using the app
 
-1. Drop the exported file onto the window.
-2. Pick where it's going: Galway Film Fleadh, Cork, an online screener link,
-   a festival master for a DCP lab, or a cinema playing your file straight
-   on its projector.
-3. Pick the app you edited in, so the how-to steps match your menus.
+Choose the destination and the app you edited in. Preflight remembers
+both. Use the online screener for a submission link, the festival master
+for a file going to a DCP lab, or the cinema preset for direct projection.
+Galway Film Fleadh and Cork have their own presets. Follow the latest
+instructions from the festival or lab if they differ.
+
+Drop your export onto the window or select **Choose a film**. The check
+starts straight away. It runs on your computer and leaves the original
+untouched.
 
 The top line says how many things to fix before you send it, and how many are
 only worth a look. Under it is the whole film as a strip, with a mark at each
 problem. The worst come first, and the first one is open. An open card shows
 the frame, the ones just before and after, what we measured, why a festival
 would care, and how to fix it in DaVinci Resolve, Premiere Pro, Final Cut Pro,
-CapCut or any other app. **See and hear it** plays the few seconds around it.
+CapCut or any other app. **See and hear it** shows the frame and lets you
+listen to a few seconds around it.
+
+**Review moments** steps through the flagged times in order, even when
+several share a mark on the strip. Use **Previous** and **Next** or the
+left and right arrow keys. Esc returns to the report. The review skips
+whole-file issues, small notes and anything you marked as intentional.
 
 If something worth a look is meant to be there, say **It's on purpose** and it
 moves off the list. Preflight remembers that for the film. If an export moves
@@ -271,9 +281,10 @@ and the .deb registers it for .mov, .mp4, .m4v, .mkv, .webm and .mxf, so
 AppImage only gets that once a tool such as Gear Lever or AppImageLauncher
 installs its desktop entry.
 
-`app/ui/index.html` also opens in a plain browser with sample results, for
-working on the design without building anything; add `?verdict=pass`,
-`warn` or `fail`.
+Open `app/ui/index.html` in a browser and select **Check sample film** to
+try the interface without a build. It uses sample results and illustrations
+with no audio preview. Add `?verdict=pass`, `?verdict=warn` or
+`?verdict=fail` to choose a result.
 
 ## Not done yet
 
