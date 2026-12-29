@@ -1,0 +1,29 @@
+id = "venice-screener"
+name = "Venice: selection screener"
+asker = "Venice"
+summary = "The file you upload so Venice can consider your film"
+kind = "festival"
+source = "https://static.labiennale.org/files/cinema/2026/Documenti/specs-screeners-2026a.pdf"
+read_on = "2026-12-29"
+edition = "2026"
+covers = "Features, shorts and restored films, the file you upload for selection"
+screen = "online"
+notes = "These are the 2026 rules. The festival hasn't published 2027 yet, so check its page before you send. Its upload site makes a new copy of any file in another format, at a cost in quality, so the bitrate is treated as a recommendation. ProRes files are refused."
+reminders = [
+  "Subtitles in English or Italian, burned into the picture",
+  "AAC at 192 kb/s",
+]
+recommended = ["bitrate"]
+
+[file]
+types = ["mp4", "mov"]
+
+[video]
+preferred_codecs = ["h264"]
+frame_sizes = ["1920x1080"]
+progressive_only = true
+min_mbps = 3
+max_mbps = 3
+
+[audio]
+accepted_codecs = ["aac"]

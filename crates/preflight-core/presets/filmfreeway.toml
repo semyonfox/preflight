@@ -1,0 +1,25 @@
+id = "filmfreeway"
+name = "FilmFreeway: upload"
+asker = "FilmFreeway"
+summary = "The upload route for Sundance, Toronto, Galway and thousands more"
+kind = "upload"
+source = "https://filmfreeway.com/help/article/16013/what-format-do-you-recommend-for-video-uploads"
+read_on = "2026-12-29"
+covers = "Any festival that takes entries through FilmFreeway"
+screen = "online"
+notes = "FilmFreeway takes all the main video formats and makes its own copy. Apart from the size limit, these are the settings it recommends. A festival can set a lower size limit."
+reminders = ["AAC at 256 kb/s (recommended)", "The festival's own size limit, if it has one"]
+recommended = ["file-type", "video-codec", "resolution", "bitrate", "audio-codec", "channels"]
+
+[file]
+types = ["mp4"]
+max_gb = 20
+
+[video]
+preferred_codecs = ["h264"]
+max_height = 1080
+max_mbps = 4.5
+
+[audio]
+accepted_codecs = ["aac"]
+accepted_layouts = ["stereo"]

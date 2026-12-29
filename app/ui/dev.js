@@ -11,14 +11,6 @@
   const cancelled = new Set();
   let latest = 0;
 
-  const presets = [
-    { id: "galway-fleadh", name: "Galway Film Fleadh", summary: "ProRes or H.264, 24/25 fps, 1080p+" },
-    { id: "cork", name: "Cork International Film Festival", summary: "ProRes preferred, H.264 accepted" },
-    { id: "online-screener", name: "Online screener", summary: "Vimeo, FilmFreeway and similar links" },
-    { id: "festival-master", name: "Festival master (for DCP)", summary: "The file a lab turns into a DCP" },
-    { id: "cinema-screening", name: "Cinema screening (projector)", summary: "1.85 flat or 2.39 scope, played straight" },
-  ];
-
   const shortTerm = [];
   for (let t = 0; t <= 600; t += 1) {
     const base = -19 + 4 * Math.sin(t / 37) + 2 * Math.sin(t / 7.3);
@@ -206,7 +198,7 @@
     const list = sorted(
       verdict === "pass" ? findings.info : verdict === "warn" ? [...findings.warn, ...findings.info] : [...findings.fail, ...findings.warn, ...findings.info],
     );
-    const p = presets.find((x) => x.id === presetId) || presets[3];
+    const p = { id: presetId, name: "Festival master (for DCP)" };
     // the failing sample is a web export; the others are a proper master,
     // which the master preset passes on codecs
     const web = verdict === "fail";
@@ -361,7 +353,6 @@
 
   window.PreflightDev = {
     api: {
-      presets: async () => presets,
       check: async (path, preset, output, gpu, attempt) => {
         claim(attempt);
         setTimeout(() => {

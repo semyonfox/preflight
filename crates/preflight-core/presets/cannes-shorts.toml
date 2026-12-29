@@ -1,0 +1,32 @@
+id = "cannes-shorts"
+name = "Cannes: short film upload"
+asker = "Cannes"
+summary = "The file you upload for the short film competition or La Cinef"
+kind = "festival"
+source = "https://www.festival-cannes.com/en/take-part/submit-a-film/"
+read_on = "2026-12-29"
+edition = "2027"
+covers = "Short films in competition and La Cinef, the file you upload for selection"
+screen = "online"
+notes = "The festival takes almost any file, so the codecs and bitrate are its recommendations. It lists 48 kHz beside PCM sound only. Feature films have no published file rules. A selected film needs a DCP, which Preflight doesn't check."
+reminders = [
+  "Subtitles in French or English, burned into the picture, unless the film is in one of those",
+  "No colour bars, and no black before the film starts or after it ends",
+  "AAC above 160 kb/s if possible",
+]
+recommended = ["video-codec", "bitrate", "sample-rate"]
+
+[file]
+types = ["mp4", "mov", "wmv", "avi", "flv"]
+max_gb = 8
+
+[video]
+preferred_codecs = ["h264", "mjpeg", "v210", "rawvideo", "v410", "r210"]
+min_height = 400
+max_height = 1080
+progressive_only = true
+min_mbps = 2
+
+[audio]
+accepted_codecs = ["pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "mp3", "aac"]
+sample_rates = [48000]

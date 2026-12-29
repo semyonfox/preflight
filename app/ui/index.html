@@ -6,6 +6,7 @@
 <title>Preflight</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="result.css">
+<link rel="stylesheet" href="presets.css">
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -20,6 +21,13 @@
     </svg>
     preflight
   </span>
+  <div class="masthead-actions">
+  <button id="presets-open" class="masthead-btn" type="button">
+    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 5h9M8 10h9M8 15h9M2.5 5l1 1 2-2M2.5 10l1 1 2-2M2.5 15l1 1 2-2"/>
+    </svg>
+    Presets
+  </button>
   <button id="settings-open" class="masthead-btn" type="button">
     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
       <path d="M2 5h4m4 0h8M2 15h8m4 0h4"/>
@@ -27,6 +35,7 @@
     </svg>
     Settings
   </button>
+  </div>
 </header>
 
 <main id="screen-start" class="screen" data-active>
@@ -54,6 +63,7 @@
         <option>Loading destinations…</option>
       </select>
       <p id="preset-note" aria-live="polite"></p>
+      <p class="setup-links"><button id="preset-asks" class="link" type="button" disabled>See what it asks for</button> <button id="preset-new" class="link" type="button">Make your own</button></p>
     </div>
     <div>
       <label for="editors">Editing app</label>
@@ -117,6 +127,8 @@
 
   <section id="findings"></section>
 
+  <section id="reminders" class="reminders" hidden></section>
+
   <div class="result-foot">
     <button id="save-report" class="btn ghost" type="button">Save report</button>
     <button id="convert-open" class="btn ghost" type="button">Make a copy as…</button>
@@ -128,6 +140,47 @@
     <div id="spec" class="spec"></div>
   </details>
 </main>
+
+<main id="screen-presets" class="screen">
+  <button class="link back" type="button" data-back>Back</button>
+  <h1 class="preset-title" id="presets-title" tabindex="-1">Presets</h1>
+  <p class="preset-sub">What each festival asks for. Copy one and change it, or make your own.</p>
+  <div class="preset-actions">
+    <button id="presets-new" class="btn primary" type="button">Make your own</button>
+    <button id="presets-import" class="btn ghost" type="button">Open a preset file</button>
+  </div>
+  <div id="presets-error" class="error" role="alert" hidden></div>
+  <div id="preset-list"></div>
+</main>
+
+<main id="screen-preset" class="screen">
+  <button class="link back" type="button" id="preset-back">All presets</button>
+  <h1 class="preset-title" id="preset-title" tabindex="-1"></h1>
+  <p class="preset-sub" id="preset-covers"></p>
+  <p class="preset-source" id="preset-source"></p>
+  <div class="preset-actions" id="preset-actions"></div>
+  <p id="preset-said" class="error" role="status" hidden></p>
+  <dl id="preset-asks-list" class="asks"></dl>
+  <section id="preset-reminders" class="reminders" hidden></section>
+  <p id="preset-notes" class="preset-notes"></p>
+</main>
+
+<main id="screen-edit" class="screen">
+  <button class="link back" type="button" id="edit-cancel-top">Back without saving</button>
+  <h1 class="preset-title" id="edit-title" tabindex="-1"></h1>
+  <form id="edit-form" novalidate autocomplete="off"></form>
+</main>
+
+<dialog id="confirm" class="sheet" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title" class="sheet-title"></h2>
+    <p id="confirm-text" class="sheet-note"></p>
+    <div class="sheet-actions">
+      <button value="cancel" class="btn ghost" type="submit">Cancel</button>
+      <button id="confirm-yes" value="go" class="btn primary" type="submit"></button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="fix-sheet" class="sheet" aria-labelledby="fix-title">
   <form method="dialog">
@@ -299,6 +352,7 @@
 
 <script src="dev-film.js"></script>
 <script src="dev.js"></script>
+<script src="dev-presets.js"></script>
 <script src="state.js"></script>
 <script src="errors.js"></script>
 <script src="progress.js"></script>
@@ -309,6 +363,9 @@
 <script src="spec.js"></script>
 <script src="copies.js"></script>
 <script src="settings.js"></script>
+<script src="picker.js"></script>
+<script src="preset-edit.js"></script>
+<script src="presets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

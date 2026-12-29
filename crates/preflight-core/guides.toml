@@ -52,21 +52,21 @@ other = [
 
 [resolution]
 resolve = [
-  "Deliver page > Video: set Resolution to 1920x1080 (HD) or 3840x2160 (UHD).",
+  "Deliver page > Video: set Resolution to the size the card asks for, for example 1920x1080 (HD) or 3840x2160 (UHD).",
   "If your timeline is smaller than that, change it in Project Settings > Master Settings > Timeline Resolution. Scaling up won't add detail, so go back to the original footage if you can.",
 ]
 premiere = [
-  "Export tab > Video: set Frame Size to 1920x1080 or larger.",
+  "Export tab > Video: set Frame Size to the size the card asks for.",
   "If the sequence itself is smaller, change it in Sequence > Sequence Settings > Frame Size.",
 ]
 finalcut = [
-  "Select the project, open the Inspector and click Modify, then set Format to 1080p HD or 4K.",
+  "Select the project, open the Inspector and click Modify, then set Format to 1080p HD or 4K, whichever the card asks for.",
 ]
 capcut = [
-  "In the Export window set Resolution to 1080p or 4K.",
+  "In the Export window set Resolution to 1080p or 4K, whichever the card asks for.",
 ]
 other = [
-  "Export at 1920x1080 or larger. If the original footage is smaller, scaling up meets the rule but won't look sharper.",
+  "Export at the size the card asks for. If the original footage is smaller, scaling up meets the rule but won't look sharper.",
 ]
 
 [interlaced]
@@ -90,19 +90,23 @@ other = [
 
 [audio-codec]
 resolve = [
-  "Deliver page > Audio tab: set Codec to Linear PCM, Bit Depth to 24 and Sample Rate to 48000.",
+  "Export with the sound the card asks for, on the Deliver page's Audio tab.",
+  "For PCM: set Codec to Linear PCM and Bit Depth to 24. For AAC: set Codec to AAC and Data Rate to 320 Kb/s. Sample Rate is 48000 for both.",
 ]
 premiere = [
-  "In the Export tab set Format to QuickTime, then under Audio set Audio Codec to Uncompressed, Sample Rate to 48000 Hz and Sample Size to 24 bit.",
+  "Export with the sound the card asks for.",
+  "For PCM: in the Export tab set Format to QuickTime, then under Audio set Audio Codec to Uncompressed, Sample Rate to 48000 Hz and Sample Size to 24 bit.",
+  "For AAC: set Format to H.264, then under Audio set Audio Codec to AAC and Bitrate to 320 kbps.",
 ]
 finalcut = [
-  "Share > Master File with a ProRes video codec writes uncompressed audio automatically.",
+  "Share > Master File with a ProRes video codec writes uncompressed PCM.",
+  "For AAC, use the Fix button here on that file.",
 ]
 capcut = [
-  "CapCut only exports compressed (AAC) audio. Use the Fix button here to turn it into uncompressed PCM.",
+  "CapCut only exports AAC. If the card asks for PCM, use the Fix button here to convert it.",
 ]
 other = [
-  "Export audio as uncompressed PCM (also called Linear PCM or WAV-style), 24 bit, 48 kHz.",
+  "Export with the sound the card asks for: PCM (also called Linear PCM, uncompressed or WAV) at 24 bit, or AAC at 320 kb/s, both at 48 kHz.",
 ]
 
 [sample-rate]
@@ -406,24 +410,28 @@ other = [
 
 [bitrate]
 resolve = [
-  "Deliver page > Video: with H.264 or H.265, change Quality from Automatic to Restrict to and enter at least 20000 Kb/s for 1080p, or 50000 Kb/s for 4K.",
-  "Better still for a festival, export ProRes 422 HQ instead.",
+  "Deliver page > Video: with H.264 or H.265, change Quality from Automatic to Restrict to and enter the number the card asks for. 10 Mb/s is 10000 Kb/s.",
+  "If the card gives no number, use at least 20000 Kb/s for 1080p, or 50000 Kb/s for 4K.",
   "If the card says ProRes Proxy, set Codec to Apple ProRes 422 HQ instead.",
 ]
 premiere = [
-  "Export tab > Video > Bitrate Settings: set Bitrate Encoding to VBR, 2 pass and Target Bitrate to at least 20 Mbps for 1080p (50 for 4K).",
+  "Export tab > Video > Bitrate Settings: set Bitrate Encoding to VBR, 2 pass and Target Bitrate to the number the card asks for.",
+  "If the card gives no number, use at least 20 Mbps for 1080p (50 for 4K).",
   "If the card says ProRes Proxy, set Video Codec to Apple ProRes 422 HQ instead.",
 ]
 finalcut = [
   "Share > Master File: set Video codec to H.264 Better Quality, or Apple ProRes 422 HQ for a festival master.",
+  "Final Cut can't set an exact bitrate. If the card asks for one, send the project to Compressor and enter it there.",
   "If the card says ProRes Proxy, set Video codec to Apple ProRes 422 HQ instead.",
 ]
 capcut = [
-  "In the Export window set Bit rate to Higher, or Customize and enter at least 20000 kbps for 1080p.",
+  "In the Export window set Bit rate to Customize and enter the number the card asks for. 10 Mb/s is 10000 kbps.",
+  "If the card gives no number, use at least 20000 kbps for 1080p.",
   "If the card says ProRes Proxy, the file came from another app. Export it again from there as ProRes 422 HQ.",
 ]
 other = [
-  "Export again at a higher bitrate: at least 20 Mbps for 1080p H.264, or use ProRes. Converting the file you have won't bring the lost detail back.",
+  "Export again at the bitrate the card asks for. If it gives no number, use at least 20 Mbps for 1080p H.264, or use ProRes.",
+  "Converting the file you have won't bring lost detail back.",
   "If the card says ProRes Proxy, export ProRes 422 HQ instead.",
 ]
 
@@ -922,4 +930,44 @@ capcut = [
 other = [
   "Trim the countdown, slate or sync beep off the start (and end) of the timeline, or export only the film's own range.",
   "Or click Fix here to cut it off a copy.",
+]
+
+[file-type]
+resolve = [
+  "Deliver page > Custom Export: set Format to the file type the card asks for, MP4 or QuickTime, then render again.",
+  "Changing the ending of the file's name doesn't change what's inside it.",
+]
+premiere = [
+  "Export tab: for an MP4 set Format to H.264. For a .mov set Format to QuickTime.",
+  "Changing the ending of the file's name doesn't change what's inside it.",
+]
+finalcut = [
+  "Final Cut writes a .mov from Master File. For an MP4, use File > Share > Export File, then in Settings set Format to Computer.",
+  "Changing the ending of the file's name doesn't change what's inside it.",
+]
+capcut = [
+  "Export window: set Format to the file type the card asks for, mp4 or mov, then export again.",
+]
+other = [
+  "In the export settings, choose the file type the card asks for (it may be called format or container) and export again.",
+  "Changing the ending of the file's name doesn't change what's inside it.",
+]
+
+[file-size]
+resolve = [
+  "Deliver page > Video: change Quality from Automatic to Restrict to and enter a lower number, then render again. Half the number is about half the size.",
+  "If the file is ProRes and the card's destination takes H.264, H.264 is many times smaller.",
+]
+premiere = [
+  "Export tab > Video > Bitrate Settings: lower the Target Bitrate until Estimated File Size at the bottom is under the limit.",
+]
+finalcut = [
+  "Share again with a smaller codec: H.264 instead of ProRes, or ProRes 422 LT instead of HQ. The Share window shows the estimated size.",
+]
+capcut = [
+  "Export window: set Bitrate to Customize and enter a lower number. The window shows the estimated size.",
+]
+other = [
+  "Export again at a lower bitrate. Half the bitrate is about half the size.",
+  "A film's size in GB is its bitrate in Mb/s, times its length in minutes, divided by 133.",
 ]

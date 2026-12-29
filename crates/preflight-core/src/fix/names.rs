@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::preset::Preset;
 use crate::report::Report;
 
-use super::output::{FileType, Output, SoundFormat, VideoFormat, prefers};
+use super::output::{FileType, Output, SoundFormat, VideoFormat};
 use super::{FixId, checked_stream};
 
 /// where the fixed copy goes. never an existing file: " - fixed",
@@ -120,7 +120,14 @@ fn output_ext(src: &Path, report: &Report, preset: &Preset, output: &Output) -> 
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let screener = !prefers(preset, "prores") && !preset.accepts_pcm();
+    // `container` still falls back to mov when a copied picture can't fit
+    let types = &preset.file.types;
+    let listed = |t: &str| types.iter().any(|x| x == t);
+    let delivery = !preset.wants_prores() && output.sound != SoundFormat::Pcm;
+    if listed("mp4") && delivery && !(listed("mov") && listed(&ext)) {
+        return "mp4";
+    }
+    let screener = !preset.wants_prores() && !preset.accepts_pcm();
     let source_mp4 = matches!(ext.as_str(), "mp4" | "m4v");
     let pcm_audio = checked_stream(report).is_some_and(|s| s.codec.starts_with("pcm_"));
     if screener && source_mp4 && !pcm_audio && fits {

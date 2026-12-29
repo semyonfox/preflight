@@ -28,9 +28,13 @@ use self::channels::{channel_layout, correlation, silent_channels, surround};
 use self::cinema::cinema_container;
 use self::codecs::{audio_codec, bitrate, playback, sample_rate, video_codec};
 use self::colour::{color, levels};
-use self::container::{av_length, fast_start, multiple_streams, sound_sync, subtitles};
+use self::container::{
+    av_length, fast_start, file_size, file_type_accepted, multiple_streams, sound_sync, subtitles,
+};
 use self::damage::damage;
-use self::frame::{alpha, frame_rate, frame_size, framing, orientation, pixel_aspect, resolution};
+use self::frame::{
+    alpha, frame_rate, frame_size, framing, listed_size, orientation, pixel_aspect, resolution,
+};
 use self::leader::{leader, test_tone};
 use self::loudness::{loudness, loudness_range, true_peak};
 use self::motion::{flashing, stray_frames, stutter};
@@ -57,9 +61,12 @@ pub fn evaluate(
     let fps = facts.video.as_ref().map(|v| v.frame_rate);
     let mut out = Vec::new();
 
+    file_type_accepted(facts, preset, &mut out);
+    file_size(facts, preset, &mut out);
     video_codec(facts, preset, &mut out);
     frame_rate(facts, preset, &mut out);
     resolution(facts, preset, &mut out);
+    listed_size(facts, preset, &mut out);
     cinema_container(facts, preset, picture, &mut out);
     interlaced(facts, preset, picture, &mut out);
     color(facts, preset, &mut out);
@@ -96,7 +103,7 @@ pub fn evaluate(
             multiple_streams(facts, s, &mut out);
         }
     }
-    bitrate(facts, stream, &mut out);
+    bitrate(facts, preset, stream, &mut out);
     sound_sync(facts, stream, &mut out);
 
     if let Some(a) = audio {

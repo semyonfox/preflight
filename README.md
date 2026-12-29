@@ -9,10 +9,9 @@ Working title.
 ## Using the app
 
 Choose the destination and the app you edited in. Preflight remembers
-both. Use the online screener for a submission link, the festival master
-for a file going to a DCP lab, or the cinema preset for direct projection.
-Galway Film Fleadh and Cork have their own presets. Follow the latest
-instructions from the festival or lab if they differ.
+both. Follow the latest instructions from the festival or lab if they
+differ from a preset. See [Presets](#presets) for what's built in and how
+to make your own.
 
 Drop your export onto the window or select **Choose a film**. The check
 starts straight away. It runs on your computer and leaves the original
@@ -109,6 +108,45 @@ Documents when that folder can't be written to), with every finding and the
 steps for every editor, to send to your editor or colourist. It names the
 file but not the folder it's in, and it prints cleanly.
 
+## Presets
+
+A preset is one destination's rules. **See what it asks for** on the start
+screen shows the chosen one line by line. Anything the festival doesn't
+publish says "Not stated" and isn't checked against a number of theirs.
+Something they only recommend is marked, and missing it is a note, never a
+failure.
+
+Built in, each with the page it came from and the day it was read:
+
+| Preset | For |
+| --- | --- |
+| Berlinale: selection screener | the upload for selection, 2027 |
+| Berlinale: ProRes screening file | selected films sending ProRes, 2027 |
+| Cannes: short film upload | short films and La Cinef, 2027 |
+| Venice: selection screener | the upload for selection, 2026 rules |
+| Galway Film Fleadh: shorts for screening | selected shorts, 2027 |
+| Cork: file for their DCP, Cork: online screening | selected films, 2027 |
+| FilmFreeway: upload | any festival that takes entries there, such as Sundance and Toronto |
+| Vimeo: private link | any festival that takes a link, such as SXSW and Tribeca |
+
+Three more are Preflight's own advice, for when a festival says little:
+the online screener for a submission link, the festival master for a file
+going to a DCP lab, and the cinema screening for direct projection.
+Preflight doesn't check a DCP itself.
+
+**Make your own** starts empty, and **Copy and change** starts from any
+preset. Paste the lines from the festival's page and **Fill in the fields**
+puts what it recognises in the right place: codecs, sizes, frame rates,
+bitrates, sound. The lines it can't place are listed, and you can keep one
+as a reminder that shows with every result. Each field also takes any name
+for a thing, so AVC, x264 and MPEG-4 Part 10 all find H.264. It matches
+words and numbers on your computer and guesses at nothing.
+
+**Save to a file** writes a preset to send to someone. They open it with
+**Open a preset file** or drop it on the window. Your own presets are TOML
+files in the app's settings folder (`~/.config/ie.semyon.preflight/presets`
+on Linux).
+
 ## What it checks
 
 - **file**: codec and profile, resolution, frame rate, scan type, pixel
@@ -117,7 +155,8 @@ file but not the folder it's in, and it prints cleanly.
   4:2:2 H.264 that browsers can't play, an index at the end of an mp4 or
   mov (won't stream from a link), sound and picture starting at different
   times, an alpha channel, subtitles and captions carried as a separate
-  track (a DCP won't show them)
+  track (a DCP won't show them), and the file type and size when the
+  destination limits them
 - **sound**: EBU R128 loudness and range, true peak, clipping (including
   flat tops from clipping before the mix, and clipping smeared by AAC),
   silent channels, dual-mono and phase-inverted stereo, stretches of 3
@@ -195,8 +234,14 @@ ffmpeg's prores_aw encoder, under half the time of prores_ks and slightly
 closer to the source; 422 and LT stay on prores_ks.
 
 Presets are TOML files in `crates/preflight-core/presets/`, bundled into the
-binary; `--preset path/to/custom.toml` works too. The per-editor steps live
-in `crates/preflight-core/guides.toml`.
+binary. `--preset path/to/custom.toml` works too, including a file saved
+from the app. `preset/mod.rs` documents every key. A festival's preset has
+its `source`, the date in `read_on`, the `edition` and what it `covers`.
+`recommended` lists the fields the festival doesn't insist on, and an unset
+field is one it doesn't state. The names people use for each codec, size and
+rate are in one list, `vocab.rs`, which the preset screens, the paste reader
+(`sheet/`) and the findings share. The per-editor steps live in
+`crates/preflight-core/guides.toml`.
 
 ## Command line
 
@@ -299,5 +344,7 @@ with no audio preview. Add `?verdict=pass`, `?verdict=warn` or
   from reaching a copy
 - de-clipping isn't offered: ffmpeg's adeclip took minutes for seconds of
   sound, so clipped recordings get repair steps instead
-- the festival specs are from their public pages; check them against this
-  year's call for entries
+- the festival presets are from public pages read in December 2026, and
+  nothing tells you when a festival changes its page. The Berlinale,
+  FilmFreeway and Galway pages refuse automated reads, so those three were
+  read from a search engine's copy

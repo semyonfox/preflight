@@ -1,0 +1,25 @@
+id = "vimeo"
+name = "Vimeo: private link"
+asker = "Vimeo"
+summary = "For festivals that take a link, such as SXSW, Tribeca, Locarno and Rotterdam"
+kind = "upload"
+source = "https://help.vimeo.com/hc/en-us/articles/12426043233169-Video-and-audio-compression-guidelines"
+read_on = "2026-12-29"
+covers = "Any festival that takes a private Vimeo link"
+screen = "online"
+notes = "Vimeo takes most files and makes its own copies, so all of this is what it recommends. It suggests 10 to 20 Mb/s at 1080p and 30 to 60 at 4K, which depends on the resolution, so the bitrate isn't checked against one number."
+reminders = [
+  "The password, and whether downloads have to be switched on",
+  "How long the link has to stay live",
+  "AAC at 320 kb/s (recommended)",
+]
+recommended = ["video-codec", "frame-rate", "scan", "audio-codec", "sample-rate"]
+
+[video]
+preferred_codecs = ["h264", "prores-422-hq", "hevc"]
+frame_rates = [23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0]
+progressive_only = true
+
+[audio]
+accepted_codecs = ["aac"]
+sample_rates = [48000]
