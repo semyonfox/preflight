@@ -55,6 +55,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --test '*' --no-run
       - name: run this machine's share of the tests
+        shell: bash
         run: |
           names=$(cargo test --workspace --test '*' -- --list | sed -n 's/: test$//p' | awk "NR % ${{ strategy.job-total }} == ${{ matrix.part }}")
           test -n "$names"
