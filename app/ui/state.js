@@ -30,14 +30,14 @@ function saveOutput(output) {
   localStorage.setItem("preflight.output", JSON.stringify(output));
 }
 
-async function pickFolder(current) {
+async function pickFolder() {
   try {
     const picked = await api.pickFolder();
     if (picked) return Array.isArray(picked) ? picked[0] : picked;
   } catch {
     // closing the picker isn't an error
   }
-  return current;
+  return null;
 }
 
 function openDialog(dialog) {

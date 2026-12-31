@@ -94,7 +94,8 @@ const settings = {
     });
   },
   async pick() {
-    this.folder = await pickFolder(this.folder);
+    const folder = await pickFolder();
+    if (folder !== null) this.folder = folder;
     this.sync();
   },
   folder: null,
