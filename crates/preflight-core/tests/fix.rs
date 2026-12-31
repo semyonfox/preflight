@@ -82,7 +82,7 @@ fn picture_hash(path: &Path) -> String {
 fn web_fixture() -> PathBuf {
     let video = Video {
         rate: 25,
-        filter: None,
+        filters: &[],
         codec_args: &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"],
     };
     fixture("fix_web.mp4", &video, |t| {
@@ -521,7 +521,7 @@ fn web_export_becomes_prores_with_pcm_and_tags() {
 fn colour_tags_are_added_without_re_encoding() {
     let video = Video {
         rate: 25,
-        filter: None,
+        filters: &[],
         codec_args: &["-c:v", "prores_ks", "-profile:v", "3", "-c:a", "pcm_s24le"],
     };
     let src = fixture("fix_untagged.mov", &video, |t| {
@@ -580,31 +580,24 @@ fn second_fix_does_not_overwrite_the_first() {
     );
 }
 
+const NTSC_MASTER: Video = Video {
+    rate: 24,
+    filters: MASTER.filters,
+    codec_args: &[
+        "-r",
+        "24000/1001",
+        "-c:v",
+        "prores_ks",
+        "-profile:v",
+        "3",
+        "-c:a",
+        "pcm_s24le",
+    ],
+};
+
 #[test]
 fn ntsc_rate_conforms_to_24_and_stays_in_sync() {
-    let video = Video {
-        rate: 24,
-        filter: None,
-        codec_args: &[
-            "-r",
-            "24000/1001",
-            "-c:v",
-            "prores_ks",
-            "-profile:v",
-            "3",
-            "-pix_fmt",
-            "yuv422p10le",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            "-colorspace",
-            "bt709",
-            "-c:a",
-            "pcm_s24le",
-        ],
-    };
-    let src = fixture("fix_ntsc.mov", &video, |t| {
+    let src = fixture("fix_ntsc.mov", &NTSC_MASTER, |t| {
         let s = sine(t, AMP_23);
         [s, s]
     });
@@ -710,7 +703,7 @@ fn screener_can_be_written_as_hevc_in_mp4() {
 fn dc_offset_and_a_late_index_are_fixed_and_the_picture_is_copied() {
     let video = Video {
         rate: 25,
-        filter: None,
+        filters: &[],
         codec_args: &[
             "-c:v",
             "libx264",
@@ -867,28 +860,6 @@ fn a_hot_five_one_folded_to_stereo_is_limited() {
 
 #[test]
 fn conforming_keeps_a_second_sound_track_in_step() {
-    let video = Video {
-        rate: 24,
-        filter: None,
-        codec_args: &[
-            "-r",
-            "24000/1001",
-            "-c:v",
-            "prores_ks",
-            "-profile:v",
-            "3",
-            "-pix_fmt",
-            "yuv422p10le",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            "-colorspace",
-            "bt709",
-            "-c:a",
-            "pcm_s24le",
-        ],
-    };
     let mix = wav("fix_ntsc_two_mix", DURATION_S, 2, |t| {
         vec![sine(t, AMP_23); 2]
     });
@@ -897,7 +868,7 @@ fn conforming_keeps_a_second_sound_track_in_step() {
     });
     let src = film(
         "fix_ntsc_two.mov",
-        &video,
+        &NTSC_MASTER,
         DURATION_S,
         &[(mix, Some("stereo")), (me, Some("stereo"))],
     );
@@ -1052,7 +1023,7 @@ fn a_progressive_picture_labelled_interlaced_is_relabelled() {
     // the scroll gives idet movement to judge in the middle of the frame
     const FLAGGED: Video = Video {
         rate: 25,
-        filter: Some("scroll=h=0.002,setfield=tff"),
+        filters: &["scroll=h=0.002", "setfield=tff", MASTER_FORMAT],
         codec_args: &[
             "-c:v",
             "prores_ks",
@@ -1060,14 +1031,6 @@ fn a_progressive_picture_labelled_interlaced_is_relabelled() {
             "3",
             "-flags",
             "+ildct",
-            "-pix_fmt",
-            "yuv422p10le",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            "-colorspace",
-            "bt709",
             "-c:a",
             "pcm_s24le",
         ],
@@ -1175,7 +1138,7 @@ fn a_countdown_beep_is_cut_off_the_front() {
 /// grain at 720p so the sample estimates encoding work and detail loss on difficult content
 const GRAINY: Video = Video {
     rate: 25,
-    filter: Some("scale=1280:720,noise=alls=6:allf=t+u"),
+    filters: &["scale=1280:720", "noise=alls=6:allf=t+u"],
     codec_args: &[
         "-c:v",
         "libx264",
