@@ -297,7 +297,7 @@ fn pick_card(
     if !job.hardware || !matches!(plan.format, VideoFormat::H264 | VideoFormat::Hevc) {
         return Ok(None);
     }
-    if let Some(e) = estimate::known(&job) {
+    if let Some(e) = estimate::key(&job).as_ref().and_then(estimate::known) {
         return Ok(e.hardware);
     }
     let pixels = report

@@ -22,7 +22,7 @@ use preflight_core::preview;
 use preflight_core::report::Report;
 use preflight_core::runs::{Completion, Runs};
 use preflight_core::tools::Tools;
-use preflight_core::types::{CheckId, Finding, timecode, timecode_count};
+use preflight_core::types::{CheckId, FilmKey, Finding, timecode, timecode_count};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
@@ -90,28 +90,10 @@ const CLOSE_WAIT: Duration = Duration::from_secs(20);
 
 const REMEMBERED: usize = 6;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct FilmKey {
-    path: PathBuf,
-    size: u64,
-    modified: Option<std::time::SystemTime>,
-}
-
-impl FilmKey {
-    fn of(path: &Path) -> Option<Self> {
-        let meta = std::fs::metadata(path).ok()?;
-        Some(Self {
-            path: path.to_path_buf(),
-            size: meta.len(),
-            modified: meta.modified().ok(),
-        })
-    }
-}
-
 /// `key` is the file as it was before it was read; a file that changed
 /// while it was being read isn't remembered at all
 fn remember(state: &AppState, key: Option<FilmKey>, report: &Report) {
-    let Some(key) = key.filter(|k| FilmKey::of(&k.path).as_ref() == Some(k)) else {
+    let Some(key) = key.filter(FilmKey::unchanged) else {
         return;
     };
     if let Ok(mut m) = state.measured.lock() {
