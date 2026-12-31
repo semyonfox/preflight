@@ -113,15 +113,22 @@ async function copyLines(sheet, ids, output, reencodes) {
   const pictureText = part("picture-text");
   const sound = part("sound");
   const change = part("settings");
-  line.removeAttribute("data-tight");
-  part("folder").hidden = true;
+  line.hidden = sound.hidden = picture.hidden = true;
   const ticket = ++sizeSeq;
   const report = state.outcome.report;
-  const showSize = (bytes, free, seconds) => {
-    if (bytes == null) {
-      line.hidden = true;
-      return;
-    }
+  const current = () => ticket === sizeSeq && part("sheet").open && state.outcome?.report === report;
+  if (sheet === "convert") {
+    const name = part("output");
+    name.textContent = "";
+    const path = await api.convertPath(output).catch(() => null);
+    if (!current()) return;
+    if (path) name.textContent = "Saved as: " + baseName(path) + (output.folder ? ` in ${output.folder}` : "");
+  }
+  const size = await api.sizeCheck(state.preset, ids, output).catch(() => null);
+  if (!current()) return;
+  const free = size?.free;
+  const showSize = (bytes, seconds) => {
+    if (bytes == null) return;
     const tight = free != null && bytes > free;
     const time = seconds != null ? ` and takes ${aboutTime(seconds)} to make` : "";
     line.hidden = false;
@@ -131,18 +138,10 @@ async function copyLines(sheet, ids, output, reencodes) {
       ? `The copy will be about ${aboutSize(bytes)}${time}, but there's only ${aboutSize(free)} free where it goes. Free some space, or save it somewhere else.`
       : `The copy will be about ${aboutSize(bytes)}${time}.` + (free != null ? ` There's ${aboutSize(free)} free where it goes.` : "");
   };
-  let free = null;
-  try {
-    const s = await api.sizeCheck(state.preset, ids, output);
-    if (ticket !== sizeSeq) return;
-    free = s.free;
-    showSize(s.bytes, s.free, null);
-    const said = soundText(s.sound, report.file.audio.length > 0);
-    sound.hidden = !said;
-    sound.textContent = said || "";
-  } catch {
-    if (ticket === sizeSeq) line.hidden = sound.hidden = true;
-  }
+  showSize(size?.bytes);
+  const audio = size && soundText(size.sound, report.file.audio.length > 0);
+  sound.hidden = !audio;
+  sound.textContent = audio || "";
   picture.hidden = false;
   if (change) change.hidden = !reencodes;
   if (!reencodes) {
@@ -153,8 +152,8 @@ async function copyLines(sheet, ids, output, reencodes) {
   pictureText.textContent = "Picture: re-encoded. Trying a few seconds to see how it comes out…";
   try {
     const e = await api.estimate(state.preset, ids, output, state.gpu);
-    if (ticket !== sizeSeq || !e) return;
-    showSize(e.bytes, free, e.seconds);
+    if (!current() || !e) return;
+    showSize(e.bytes, e.seconds);
     const p = e.picture;
     const loss = p.loss;
     let said = `Picture: re-encoded as ${VIDEO_NAMES[e.format]}, with ${LOSS_WORDS[loss]} (${scoreText(p.score)} on the hardest part).`;
@@ -167,7 +166,7 @@ async function copyLines(sheet, ids, output, reencodes) {
     }
     pictureText.textContent = said;
   } catch (err) {
-    if (ticket !== sizeSeq || isCancel(err)) return;
+    if (!current() || isCancel(err)) return;
     pictureText.textContent = "Picture: re-encoded. Preflight couldn't try it out first, so the size is a rough guess.";
   }
 }
@@ -231,17 +230,9 @@ const convertSheet = {
     $("#convert-sheet").returnValue = "";
     $("#convert-sheet").showModal();
   },
-  async refresh() {
-    const crf = ["h264", "hevc"].includes(this.choice.video);
-    $("#convert-quality-field").disabled = !crf;
-    const output = this.output();
-    try {
-      const path = await api.convertPath(output);
-      $("#convert-output").textContent = "Saved as: " + baseName(path) + (state.output.folder ? ` in ${state.output.folder}` : "");
-    } catch {
-      $("#convert-output").textContent = "";
-    }
-    copyLines("convert", ["convert"], output, true);
+  refresh() {
+    $("#convert-quality-field").disabled = !["h264", "hevc"].includes(this.choice.video);
+    copyLines("convert", ["convert"], this.output(), true);
   },
   read() {
     const q = document.querySelector("#convert-sheet input[name=convert-quality]:checked");
