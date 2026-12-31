@@ -1,10 +1,10 @@
-use crate::preset::Preset;
+use crate::preset::{Preset, number};
 use crate::types::{AudioFacts, CheckId, FileFacts, Finding, Severity, VideoFacts};
 
 use crate::vocab::{self, Field, codec_fits, video_name};
 
 use super::finding;
-use super::text::{fmt_khz, fmt_rate, listed, plural};
+use super::text::{fmt_khz, listed, plural};
 
 fn codec_fix(codec: &str) -> String {
     match codec {
@@ -296,7 +296,7 @@ pub(super) fn bitrate(
                         bps as f64 / 1e6,
                         v.width,
                         v.height,
-                        fmt_rate(fps),
+                        number(fps),
                         codec_name(&v.codec),
                     ),
                     "Low bitrate shows as blocky shadows, banding in skies and smeared motion on a big screen.",
