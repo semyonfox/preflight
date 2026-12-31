@@ -263,17 +263,37 @@ const SAMPLE_RATES: &[Choice] = &[
     choice("96000", "96 kHz", &["96k", "96000 Hz"]),
 ];
 
-const fn field(
-    field: Field,
-    label: &'static str,
-    also: &'static [&'static str],
-    choices: &'static [Choice],
-) -> FieldInfo {
+impl Field {
+    // the picker and whole sheets share these choices and recommendation marks
+    pub(crate) const fn primary(self) -> Self {
+        match self {
+            Self::AlsoAccepted => Self::VideoCodec,
+            Self::SmallestResolution | Self::LargestResolution => Self::Resolution,
+            _ => self,
+        }
+    }
+}
+
+pub const fn choices(field: Field) -> &'static [Choice] {
+    match field.primary() {
+        Field::FileType => FILE_TYPES,
+        Field::VideoCodec => VIDEO_CODECS,
+        Field::Resolution => RESOLUTIONS,
+        Field::FrameRate => FRAME_RATES,
+        Field::Scan => SCANS,
+        Field::AudioCodec => AUDIO_CODECS,
+        Field::Channels => CHANNELS,
+        Field::SampleRate => SAMPLE_RATES,
+        _ => &[],
+    }
+}
+
+const fn field(field: Field, label: &'static str, also: &'static [&'static str]) -> FieldInfo {
     FieldInfo {
         field,
         label,
         also,
-        choices,
+        choices: choices(field),
     }
 }
 
@@ -282,100 +302,66 @@ pub const FIELDS: &[FieldInfo] = &[
         Field::FileType,
         "File type",
         &["container", "wrapper", "file format"],
-        FILE_TYPES,
     ),
     field(
         Field::VideoCodec,
         "Video codec",
         &["video format", "compression", "encoding"],
-        VIDEO_CODECS,
     ),
     field(
         Field::AlsoAccepted,
         "Other video codecs they take",
         &["also accepted"],
-        VIDEO_CODECS,
     ),
     field(
         Field::Resolution,
         "Resolution",
         &["frame size", "picture size", "dimensions"],
-        RESOLUTIONS,
     ),
     field(
         Field::SmallestResolution,
         "Smallest resolution",
         &["minimum", "at least"],
-        RESOLUTIONS,
     ),
     field(
         Field::LargestResolution,
         "Largest resolution",
         &["maximum", "up to"],
-        RESOLUTIONS,
     ),
     field(
         Field::FrameRate,
         "Frame rate",
         &["fps", "frames per second"],
-        FRAME_RATES,
     ),
-    field(
-        Field::Scan,
-        "Scan",
-        &["scanning method", "field order"],
-        SCANS,
-    ),
+    field(Field::Scan, "Scan", &["scanning method", "field order"]),
     field(
         Field::Bitrate,
         "Video bitrate",
         &["data rate", "Mbps", "Mbit/s"],
-        &[],
     ),
     field(
         Field::FileSize,
         "Largest file size",
         &["maximum size", "GB"],
-        &[],
     ),
     field(
         Field::AudioCodec,
         "Audio codec",
         &["sound format", "audio format"],
-        AUDIO_CODECS,
     ),
-    field(
-        Field::Channels,
-        "Audio channels",
-        &["layout", "sound mix"],
-        CHANNELS,
-    ),
-    field(
-        Field::SampleRate,
-        "Sample rate",
-        &["sampling rate", "kHz"],
-        SAMPLE_RATES,
-    ),
+    field(Field::Channels, "Audio channels", &["layout", "sound mix"]),
+    field(Field::SampleRate, "Sample rate", &["sampling rate", "kHz"]),
     field(
         Field::Loudness,
         "Loudness",
         &["LUFS", "LKFS", "integrated loudness"],
-        &[],
     ),
     field(
         Field::TruePeak,
         "Highest true peak",
         &["dBTP", "maximum peak"],
-        &[],
     ),
 ];
-
-pub fn choices(field: Field) -> &'static [Choice] {
-    FIELDS
-        .iter()
-        .find(|f| f.field == field)
-        .map_or(&[], |f| f.choices)
-}
 
 /// the common name for what a preset stores, or the stored value when it's
 /// one we have no name for

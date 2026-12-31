@@ -52,15 +52,6 @@ pub struct Reading {
     pub leftovers: Vec<Leftover>,
 }
 
-// the picker and whole sheets share these choices, including the recommendation mark
-fn primary(field: Field) -> Field {
-    match field {
-        Field::AlsoAccepted => Field::VideoCodec,
-        Field::SmallestResolution | Field::LargestResolution => Field::Resolution,
-        _ => field,
-    }
-}
-
 pub fn read(text: &str) -> Reading {
     let mut out = Reading::default();
     let mut context = Context::default();
@@ -74,7 +65,7 @@ pub fn read(text: &str) -> Reading {
             &mut asked
         };
         for (field, id) in found.picks {
-            fields.insert(primary(field));
+            fields.insert(field.primary());
             let ids = out.picks.entry(field).or_default();
             if !ids.contains(&id) {
                 ids.push(id);
@@ -105,7 +96,6 @@ pub fn read(text: &str) -> Reading {
         rates.sort_by(|a, b| f64::total_cmp(&rate(a), &rate(b)));
     }
     sort_codecs(codecs, &mut out.picks);
-    one_kind_of_pcm(&mut out.picks);
     out.recommended = suggested.difference(&asked).copied().collect();
     out.leftovers.sort_by_key(|l| !l.rule);
     out
@@ -134,9 +124,7 @@ impl Numbers {
 
 /// "ideally ProRes, else H.264": the ones they'd rather have, then the rest
 fn sort_codecs(found: Vec<(String, Codec)>, picks: &mut BTreeMap<Field, Vec<String>>) {
-    let best = [Codec::Preferred, Codec::Taken, Codec::Fallback]
-        .into_iter()
-        .find(|level| found.iter().any(|(_, l)| l == level));
+    let best = found.iter().map(|(_, level)| *level).min();
     let (mut main, mut also) = (Vec::new(), Vec::new());
     for (id, level) in found {
         let list = if Some(level) == best {
@@ -149,23 +137,20 @@ fn sort_codecs(found: Vec<(String, Codec)>, picks: &mut BTreeMap<Field, Vec<Stri
         }
     }
     also.retain(|id| !main.contains(id));
-    // "ProRes" in passing, on a page that names the kinds it takes
-    if main.iter().any(|id| id.starts_with("prores-")) {
-        main.retain(|id| id != "prores");
-    }
     for (field, ids) in [(Field::VideoCodec, main), (Field::AlsoAccepted, also)] {
         if !ids.is_empty() {
             picks.insert(field, ids);
         }
     }
-}
-
-/// "PCM, 24-bit" means only 24-bit
-fn one_kind_of_pcm(picks: &mut BTreeMap<Field, Vec<String>>) {
-    if let Some(ids) = picks.get_mut(&Field::AudioCodec)
-        && ids.iter().any(|i| i.starts_with("pcm-"))
-    {
-        ids.retain(|i| i != "pcm");
+    // "PCM, 24-bit" means only 24-bit, likewise "ProRes" beside a specific kind
+    for (field, family) in [(Field::AudioCodec, "pcm"), (Field::VideoCodec, "prores")] {
+        if let Some(ids) = picks.get_mut(&field)
+            && ids
+                .iter()
+                .any(|id| id.split_once('-').is_some_and(|(name, _)| name == family))
+        {
+            ids.retain(|id| id != family);
+        }
     }
 }
 
@@ -218,7 +203,7 @@ pub fn match_field(field: Field, text: &str) -> Matches {
     if ids.is_empty() {
         let found = read(&format!("{}: {text}", info.label));
         for (other, picks) in found.picks {
-            if primary(other) == primary(field) {
+            if other.primary() == field.primary() {
                 ids.extend(picks);
             }
         }

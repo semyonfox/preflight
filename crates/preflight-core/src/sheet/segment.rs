@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use crate::preset::{Numbers, size};
@@ -9,8 +10,8 @@ use super::reader::{Hit, Reader};
 use super::tokens::{Segment, tokens};
 use super::words::*;
 
-/// how much a sheet wants a codec
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// in order of preference on a sheet
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Codec {
     Preferred,
     Taken,
@@ -36,12 +37,12 @@ pub(super) struct Found {
     pub rule: bool,
 }
 
-type Alias = (Vec<String>, Field, &'static str);
+type Aliases = BTreeMap<Vec<String>, Vec<(Field, &'static str)>>;
 
-static ALIASES: LazyLock<Vec<Alias>> = LazyLock::new(|| {
-    let mut all: Vec<Alias> = Vec::new();
+static ALIASES: LazyLock<Aliases> = LazyLock::new(|| {
+    let mut all = Aliases::new();
     for f in FIELDS {
-        if super::primary(f.field) != f.field {
+        if f.field.primary() != f.field {
             continue;
         }
         for c in f.choices {
@@ -49,7 +50,7 @@ static ALIASES: LazyLock<Vec<Alias>> = LazyLock::new(|| {
             let names = std::iter::once(&c.name).chain(c.also);
             for name in names.filter(|n| !matches!(**n, "PAL" | "NTSC")) {
                 let words = tokens(name).into_iter().map(|t| t.text).collect();
-                all.push((words, f.field, c.id));
+                all.entry(words).or_default().push((f.field, c.id));
             }
         }
     }
@@ -190,27 +191,23 @@ impl Reader<'_, '_> {
         let s = self.s;
         let mut i = 0;
         while i < s.tokens.len() {
-            let fits = |words: &[String]| {
-                words.iter().enumerate().all(|(n, w)| {
-                    s.word(i + n) == w && !self.claimed.get(i + n).is_some_and(|c| *c)
-                })
-            };
-            let Some(len) = ALIASES
+            let Some((words, found)) = ALIASES
                 .iter()
-                .filter(|(w, ..)| fits(w))
-                .map(|(w, ..)| w.len())
-                .max()
+                .filter(|(words, _)| {
+                    words.iter().enumerate().all(|(n, w)| {
+                        s.tokens
+                            .get(i + n)
+                            .is_some_and(|t| &t.text == w && !self.claimed[i + n])
+                    })
+                })
+                .max_by_key(|(words, _)| words.len())
             else {
                 self.after_prores(i);
                 self.uncompressed(i, audio);
                 i += 1;
                 continue;
             };
-            let found: Vec<(Field, &str)> = ALIASES
-                .iter()
-                .filter(|(w, ..)| w.len() == len && fits(w))
-                .map(|(_, f, id)| (*f, *id))
-                .collect();
+            let len = words.len();
             let to = i + len;
             let measured = len == 1
                 && s.tokens[i].number.is_some()
@@ -221,7 +218,7 @@ impl Reader<'_, '_> {
                 i += 1;
                 continue;
             }
-            for (field, id) in found {
+            for &(field, id) in found {
                 if field == Field::Resolution {
                     // "2K" stands for three frames, and each asks afresh
                     self.claimed[i..to].fill(false);
