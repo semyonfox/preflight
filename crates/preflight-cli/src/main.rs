@@ -179,14 +179,15 @@ fn run(command: Command) -> Result<u8> {
             no_gpu,
         } => {
             for (flag, path) in [("--json", &json), ("--html", &html)] {
-                if let Some(path) = path
-                    && same_file(path, &file)
-                {
+                if let Some(path) = path.as_ref().filter(|p| same_file(p, &file)) {
                     bail!(
                         "{flag} {} is the film itself, and the report would replace it. Pick another name for the report",
                         shown(path)
                     );
                 }
+            }
+            if matches!((&json, &html), (Some(a), Some(b)) if same_file(a, b)) {
+                bail!("--json and --html would overwrite each other. Pick different report names");
             }
             let (tools, preset) = tools_and_preset(&preset)?;
             let opts = Options {
@@ -364,15 +365,13 @@ fn tools_and_preset(preset: &str) -> Result<(Tools, Preset)> {
 /// path of its own, which only the inode gives away
 fn same_file(a: &Path, b: &Path) -> bool {
     #[cfg(unix)]
-    {
+    if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata()) {
         use std::os::unix::fs::MetadataExt;
-        if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata())
-            && (a.dev(), a.ino()) == (b.dev(), b.ino())
-        {
-            return true;
-        }
+        return (a.dev(), a.ino()) == (b.dev(), b.ino());
     }
+    let dir = |p: &Path| p.with_file_name(".").canonicalize();
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+        || a.file_name() == b.file_name() && matches!((dir(a), dir(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// asked up front: a folder that isn't there would only fail after the
