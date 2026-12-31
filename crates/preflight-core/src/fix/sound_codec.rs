@@ -24,8 +24,11 @@ pub(super) fn aac_rate(channels: u16) -> u64 {
     (u64::from(channels) * AAC_BPS_PER_CHANNEL).max(AAC_BPS)
 }
 
-pub(super) fn aac_args(cmd: &mut Command, n: usize, channels: u16) {
-    cmd.arg(format!("-c:a:{n}")).arg("aac");
+pub(super) fn codec_args(cmd: &mut Command, n: usize, codec: &str, channels: u16) {
+    cmd.arg(format!("-c:a:{n}")).arg(codec);
+    if codec != "aac" {
+        return;
+    }
     cmd.arg(format!("-b:a:{n}"))
         .arg(aac_rate(channels).to_string());
     cmd.arg(format!("-aac_coder:a:{n}")).arg(AAC_CODER);
@@ -61,7 +64,6 @@ pub(super) fn audio_codec(
     match stream.codec.as_str() {
         "pcm_s32le" | "pcm_s32be" => "pcm_s32le",
         "pcm_f32le" | "pcm_f32be" => "pcm_f32le",
-        c if c.starts_with("pcm_") => "pcm_s24le",
         "aac" => "aac",
         _ => "pcm_s24le",
     }
@@ -83,24 +85,21 @@ pub fn sound_written(
 ) -> Option<SoundWrite> {
     let stream = checked_stream(report)?;
     let (_, mp4) = container(report, ids, &copy_path(report, preset, ids, output));
-    if !ids.iter().any(|i| i.touches_audio()) {
-        let codec = carried_codec(stream, mp4)?;
-        return Some(SoundWrite {
-            codec,
-            bit_rate: (codec == "aac").then(|| aac_rate(stream.channels)),
-        });
-    }
-    let codec = audio_codec(ids, stream, mp4, output);
+    let codec = if ids.iter().any(|i| i.touches_audio()) {
+        audio_codec(ids, stream, mp4, output)
+    } else {
+        carried_codec(stream, mp4, false)?
+    };
     Some(SoundWrite {
         codec,
         bit_rate: (codec == "aac").then(|| aac_rate(channels_after(ids, stream))),
     })
 }
 
-/// extra sound streams are copied where the container supports them, with a fallback for incompatible codecs
-pub(super) fn carried_codec(a: &AudioFacts, mp4: bool) -> Option<&'static str> {
+/// conforming changes the playback rate of every track, even ones we could otherwise copy
+pub(super) fn carried_codec(a: &AudioFacts, mp4: bool, conform: bool) -> Option<&'static str> {
     let pcm = a.codec.starts_with("pcm_");
-    if COPYABLE_AUDIO.contains(&a.codec.as_str()) || (!mp4 && pcm) {
+    if !conform && (COPYABLE_AUDIO.contains(&a.codec.as_str()) || (!mp4 && pcm)) {
         None
     } else if mp4 {
         Some("aac")
