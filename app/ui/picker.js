@@ -49,6 +49,7 @@ function picker(info, chosen, changed) {
   }
 
   function close() {
+    asked += 1;
     list.hidden = true;
     at = -1;
     input.setAttribute("aria-expanded", "false");
@@ -95,35 +96,27 @@ function picker(info, chosen, changed) {
     if (typed && options.length && suggestions.length) mark(0);
   }
 
-  async function look() {
-    const text = input.value.trim();
-    const mine = (asked += 1);
+  async function match(text, commit) {
+    close();
     if (!text) {
-      open(info.choices.map((c) => c.id), false);
-      return null;
+      if (!commit) open(info.choices.map((c) => c.id), false);
+      return;
     }
+    const mine = asked;
     const found = await api.matchChoice(info.field, text);
-    if (mine !== asked) return null;
-    open(found.suggestions, true);
-    return found;
+    if (mine !== asked || !input.isConnected) return;
+    if (commit && found.ids.length) take(found.ids);
+    else if (document.activeElement === input) open(found.suggestions, true);
   }
 
+  const look = () => match(input.value.trim(), false);
   // what's typed counts when you leave the field, if we know what it is
-  async function settle() {
-    const text = input.value.trim();
-    if (!text) return;
-    asked += 1;
-    const found = await api.matchChoice(info.field, text);
-    if (found.ids.length) take(found.ids);
-  }
+  const settle = () => match(input.value.trim(), true);
 
   input.addEventListener("input", look);
   input.addEventListener("focus", look);
   input.addEventListener("click", () => list.hidden && look());
-  input.addEventListener("blur", () => {
-    close();
-    settle();
-  });
+  input.addEventListener("blur", settle);
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -134,8 +127,8 @@ function picker(info, chosen, changed) {
       const option = list.querySelectorAll("[role=option]")[at];
       if (option && !list.hidden) take([option.dataset.id]);
       else settle();
-    } else if (e.key === "Escape" && !list.hidden) {
-      e.preventDefault();
+    } else if (e.key === "Escape") {
+      if (!list.hidden) e.preventDefault();
       close();
     } else if (e.key === "Backspace" && !input.value && ids.length) {
       set(ids.slice(0, -1));
@@ -147,12 +140,12 @@ function picker(info, chosen, changed) {
     if (!text) return;
     e.preventDefault();
     input.value = text.replace(/\s+/g, " ");
-    api.matchChoice(info.field, text).then((found) => (found.ids.length ? take(found.ids) : look()));
+    match(text, true);
   });
   box.addEventListener("click", (e) => {
     if (e.target === box || e.target === chips) input.focus();
   });
   box.append(chips, input, list);
   draw();
-  return { box, id, set, settle, get: () => ids };
+  return { box, id, set, settle };
 }
