@@ -52,6 +52,15 @@ pub struct Reading {
     pub leftovers: Vec<Leftover>,
 }
 
+// the picker and whole sheets share these choices, including the recommendation mark
+fn primary(field: Field) -> Field {
+    match field {
+        Field::AlsoAccepted => Field::VideoCodec,
+        Field::SmallestResolution | Field::LargestResolution => Field::Resolution,
+        _ => field,
+    }
+}
+
 pub fn read(text: &str) -> Reading {
     let mut out = Reading::default();
     let mut context = Context::default();
@@ -59,36 +68,29 @@ pub fn read(text: &str) -> Reading {
     let (mut asked, mut suggested) = (BTreeSet::new(), BTreeSet::new());
     for s in segments(text) {
         let found = segment::read(&s, &mut context);
-        let mut fields: Vec<Field> = found
-            .picks
-            .iter()
-            .map(|(f, _)| match f {
-                Field::SmallestResolution | Field::LargestResolution => Field::Resolution,
-                f => *f,
-            })
-            .collect();
+        let fields = if found.recommends {
+            &mut suggested
+        } else {
+            &mut asked
+        };
         for (field, id) in found.picks {
+            fields.insert(primary(field));
             let ids = out.picks.entry(field).or_default();
             if !ids.contains(&id) {
                 ids.push(id);
             }
         }
         if !found.codecs.is_empty() {
-            fields.push(Field::VideoCodec);
+            fields.insert(Field::VideoCodec);
         }
         codecs.extend(found.codecs);
         let mut why = found.why;
         for (field, slot, value) in found.numbers.slots(&mut out.numbers) {
-            fields.push(field);
+            fields.insert(field);
             match slot {
                 Some(had) if *had != value => why = Some(Why::Differs),
                 _ => *slot = Some(value),
             }
-        }
-        if found.recommends {
-            suggested.extend(fields);
-        } else {
-            asked.extend(fields);
         }
         if let Some(why) = why {
             out.leftovers.push(Leftover {
@@ -185,7 +187,11 @@ pub fn match_field(field: Field, text: &str) -> Matches {
     if typed.is_empty() {
         return Matches::default();
     }
-    let mut ranked: Vec<(u8, &str)> = vocab::choices(field)
+    let Some(info) = vocab::FIELDS.iter().find(|f| f.field == field) else {
+        return Matches::default();
+    };
+    let mut ranked: Vec<(u8, &str)> = info
+        .choices
         .iter()
         .filter_map(|c| {
             let names = [c.id, c.name].into_iter().chain(c.also.iter().copied());
@@ -203,31 +209,19 @@ pub fn match_field(field: Field, text: &str) -> Matches {
         .collect();
     ranked.sort_by_key(|(rank, _)| *rank);
 
-    let same: &[Field] = match field {
-        Field::VideoCodec | Field::AlsoAccepted => &[Field::VideoCodec, Field::AlsoAccepted],
-        Field::Resolution | Field::SmallestResolution | Field::LargestResolution => &[
-            Field::Resolution,
-            Field::SmallestResolution,
-            Field::LargestResolution,
-        ],
-        _ => &[field],
-    };
-    let label = vocab::FIELDS
-        .iter()
-        .find(|f| f.field == field)
-        .map_or("", |f| f.label);
-    let found = read(&format!("{label}: {text}"));
-    let mut ids: Vec<String> = same
-        .iter()
-        .filter_map(|f| found.picks.get(f))
-        .flatten()
-        .cloned()
-        .collect();
     // "2K" is the name of three frames, and all three count
-    let exact = ranked.iter().filter(|(rank, _)| *rank == 0);
-    let exact: Vec<String> = exact.map(|(_, id)| (*id).to_string()).collect();
-    if !exact.is_empty() {
-        ids = exact;
+    let mut ids: Vec<_> = ranked
+        .iter()
+        .take_while(|(rank, _)| *rank == 0)
+        .map(|(_, id)| (*id).to_string())
+        .collect();
+    if ids.is_empty() {
+        let found = read(&format!("{}: {text}", info.label));
+        for (other, picks) in found.picks {
+            if primary(other) == primary(field) {
+                ids.extend(picks);
+            }
+        }
     }
     Matches {
         ids,

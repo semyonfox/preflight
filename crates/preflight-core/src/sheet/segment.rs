@@ -41,11 +41,7 @@ type Alias = (Vec<String>, Field, &'static str);
 static ALIASES: LazyLock<Vec<Alias>> = LazyLock::new(|| {
     let mut all: Vec<Alias> = Vec::new();
     for f in FIELDS {
-        // these three share their lists with another field
-        if matches!(
-            f.field,
-            Field::AlsoAccepted | Field::SmallestResolution | Field::LargestResolution
-        ) {
+        if super::primary(f.field) != f.field {
             continue;
         }
         for c in f.choices {
@@ -125,7 +121,6 @@ pub(super) fn read(s: &Segment, context: &mut Context) -> Found {
             found.picks.push((h.field, h.id));
         }
     }
-    found.numbers = r.numbers.clone();
 
     let left = |i: usize| !r.claimed[i];
     let technical = (0..s.tokens.len())
@@ -147,6 +142,7 @@ pub(super) fn read(s: &Segment, context: &mut Context) -> Found {
         None
     };
 
+    found.numbers = r.numbers;
     context.audio = starts_audio;
     context.label = label.filter(|_| heading);
     if s.text.ends_with(':') {
