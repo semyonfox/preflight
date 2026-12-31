@@ -98,6 +98,12 @@ textarea.edit-text { resize: vertical; }
 
 .paste { padding: 16px 18px; border-radius: 12px; background: var(--stock-deep); }
 .paste .btn { margin-top: 12px; background: var(--card); }
+.sheet-file { border: 1px dashed var(--ink-faint); border-radius: 9px; padding: 0 14px 12px; margin-bottom: 18px; }
+.sheet-file[data-over] { outline: 3px solid var(--focus); outline-offset: 3px; }
+.sheet-hint { display: inline-block; margin-left: 12px; color: var(--ink-soft); }
+.sheet-types, .sheet-local, .sheet-status { margin: 6px 0 0; font-size: 14px; color: var(--ink-soft); }
+.sheet-local { color: var(--ink-faint); }
+.sheet-status:empty { display: none; }
 .paste-done { font-weight: 600; }
 .paste-rest summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); }
 .leftovers { border-left: 3px solid var(--warn); padding-left: 14px; margin: 12px 0; }

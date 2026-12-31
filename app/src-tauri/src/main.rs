@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod presets;
+mod sheet_files;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -625,6 +626,9 @@ fn when_idle(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) {
 }
 
 fn main() {
+    if sheet_files::command_line() {
+        return;
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -650,6 +654,8 @@ fn main() {
             presets::export_preset,
             presets::import_preset,
             presets::read_sheet,
+            sheet_files::worker::import_sheet,
+            sheet_files::worker::sheet_pdf,
             presets::match_choice,
             presets::open_source,
             check,

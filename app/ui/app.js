@@ -189,19 +189,33 @@ function wire() {
 
   const drop = $("#drop");
   api.onDrop({
-    over: () => drop.setAttribute("data-over", ""),
-    leave: () => drop.removeAttribute("data-over"),
+    over: () => {
+      if ($("#screen-edit").hasAttribute("data-active")) $("#sheet-file")?.setAttribute("data-over", "");
+      else drop.setAttribute("data-over", "");
+    },
+    leave: () => {
+      drop.removeAttribute("data-over");
+      $("#sheet-file")?.removeAttribute("data-over");
+    },
     drop: (paths) => {
       drop.removeAttribute("data-over");
+      $("#sheet-file")?.removeAttribute("data-over");
       if (!paths.length) return;
+      if ($("#screen-edit").hasAttribute("data-active")) {
+        editor.importFile?.(paths);
+        return;
+      }
       const sheet = paths.find((p) => /\.toml$/i.test(p));
       if (sheet) {
         importPreset(sheet);
         return;
       }
-      if ($("#screen-edit").hasAttribute("data-active")) return;
       if ($("#screen-checking").hasAttribute("data-active")) {
         note(`Still working on ${$("#checking-file").textContent}. Stop it first, or drop the new film when it's done.`);
+        return;
+      }
+      if (paths.some((p) => /\.(pdf|docx|txt)$/i.test(p))) {
+        editPreset(null, false).then(() => editor.importFile(paths));
         return;
       }
       runCheck(paths[0], paths.length);

@@ -28,7 +28,7 @@ const LEFT_WHY = {
   dcp: "This is about a DCP, which Preflight doesn’t check.",
 };
 
-const editor = { id: null, form: null, dirty: false, pickers: new Map(), marks: new Map() };
+const editor = { id: null, form: null, dirty: false, pickers: new Map(), marks: new Map(), importFile: null };
 
 function editField(label, also, control, forId) {
   const field = el("div", "edit-field");
@@ -204,6 +204,7 @@ function pasteBox() {
   go.type = "button";
   const said = el("div", "paste-said");
   said.setAttribute("role", "status");
+  const file = sheetFile(text, go, said);
   go.addEventListener("click", async () => {
     if (!text.value.trim()) {
       text.focus();
@@ -219,7 +220,8 @@ function pasteBox() {
     }
   });
   box.append(
-    editField("Paste what the festival’s page says", "we fill in what we recognise, on this computer", text, "edit-paste"),
+    file,
+    editField("Or paste what the festival’s page says", "you can correct the text from a file here too", text, "edit-paste"),
     go,
     said,
   );

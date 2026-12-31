@@ -128,42 +128,12 @@ file but not the folder it's in, and it prints cleanly.
 
 ## Presets
 
-A preset is one destination's rules. **See what it asks for** on the start
-screen shows the chosen one line by line. Anything the festival doesn't
-publish says "Not stated" and isn't checked against a number of theirs.
-Something they only recommend is marked, and missing it is a note, never a
-failure.
+Choose a built-in festival preset, copy one, or make your own. Paste the
+festival's rules or choose a PDF, Word or plain text file to fill the
+fields locally. Check the extracted text and fields before saving.
 
-Built in, each with the page it came from and the day it was read:
-
-| Preset | For |
-| --- | --- |
-| Berlinale: selection screener | the upload for selection, 2027 |
-| Berlinale: ProRes screening file | selected films sending ProRes, 2027 |
-| Cannes: short film upload | short films and La Cinef, 2027 |
-| Venice: selection screener | the upload for selection, 2026 rules |
-| Galway Film Fleadh: shorts for screening | selected shorts, 2027 |
-| Cork: file for their DCP, Cork: online screening | selected films, 2027 |
-| FilmFreeway: upload | any festival that takes entries there, such as Sundance and Toronto |
-| Vimeo: private link | any festival that takes a link, such as SXSW and Tribeca |
-
-Three more are Preflight's own advice, for when a festival says little:
-the online screener for a submission link, the festival master for a file
-going to a DCP lab, and the cinema screening for direct projection.
-Preflight doesn't check a DCP itself.
-
-**Make your own** starts empty, and **Copy and change** starts from any
-preset. Paste the lines from the festival's page and **Fill in the fields**
-puts what it recognises in the right place: codecs, sizes, frame rates,
-bitrates, sound. The lines it can't place are listed, and you can keep one
-as a reminder that shows with every result. Each field also takes any name
-for a thing, so AVC, x264 and MPEG-4 Part 10 all find H.264. It matches
-words and numbers on your computer and guesses at nothing.
-
-**Save to a file** writes a preset to send to someone. They open it with
-**Open a preset file** or drop it on the window. Your own presets are TOML
-files in the app's settings folder (`~/.config/ie.semyon.preflight/presets`
-on Linux).
+See the [preset guide](docs/presets.md) for destinations, recommendations,
+file import and sharing your own presets.
 
 ## What it checks
 
