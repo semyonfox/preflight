@@ -90,7 +90,7 @@ fn phase_inverted_stereo_fails() {
 #[test]
 fn audio_gap_and_black_frames_warn() {
     let video = Video {
-        filter: Some(BLACK_MID),
+        filters: &[BLACK_MID, MASTER_FORMAT],
         ..MASTER
     };
     // fixtures are cached by name, so a changed recipe needs a new name
@@ -136,7 +136,7 @@ fn quiet_mix_fails_loudness() {
 fn web_export_fails_codecs_and_rate() {
     let video = Video {
         rate: 50,
-        filter: None,
+        filters: &[],
         codec_args: &["-c:v", "mpeg4", "-c:a", "aac"],
     };
     let path = fixture("wrong.mp4", &video, |t| {

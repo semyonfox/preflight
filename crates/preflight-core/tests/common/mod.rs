@@ -31,15 +31,18 @@ pub fn db_to_amp(db: f64) -> f64 {
 
 pub struct Video {
     pub rate: u32,
-    pub filter: Option<&'static str>,
+    pub filters: &'static [&'static str],
     pub codec_args: &'static [&'static str],
 }
 
+// FFmpeg 7+ reads ProRes tags from the frames. Tag after converting
+// to 10-bit 4:2:2 so the labels do not change the test pattern
+pub const MASTER_FORMAT: &str =
+    "format=yuv422p10le,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv";
+
 pub const MASTER: Video = Video {
     rate: 25,
-    filter: None,
-    // what a real master looks like: ProRes 422 HQ, 10-bit 4:2:2, tagged
-    // Rec.709 video range
+    filters: &[MASTER_FORMAT],
     codec_args: &[
         "-c:v",
         "prores_ks",
@@ -47,16 +50,6 @@ pub const MASTER: Video = Video {
         "3",
         "-vendor",
         "apl0",
-        "-pix_fmt",
-        "yuv422p10le",
-        "-color_primaries",
-        "bt709",
-        "-color_trc",
-        "bt709",
-        "-colorspace",
-        "bt709",
-        "-color_range",
-        "tv",
         "-c:a",
         "pcm_s24le",
     ],
@@ -66,7 +59,7 @@ pub const MASTER: Video = Video {
 /// the checks under test only listen
 pub const LIGHT: Video = Video {
     rate: 25,
-    filter: None,
+    filters: &[],
     codec_args: &[
         "-c:v",
         "libx264",
@@ -146,7 +139,7 @@ pub fn film(
     let mut h = DefaultHasher::new();
     seconds.to_bits().hash(&mut h);
     video.rate.hash(&mut h);
-    video.filter.hash(&mut h);
+    video.filters.hash(&mut h);
     video.codec_args.hash(&mut h);
     for (path, layout) in sounds {
         path.hash(&mut h);
@@ -230,8 +223,8 @@ fn mux(sounds: &[(PathBuf, Option<&str>)], out: &Path, seconds: f64, video: &Vid
             cmd.arg(format!("-ch_layout:a:{i}")).arg(l);
         }
     }
-    if let Some(vf) = video.filter {
-        cmd.args(["-vf", vf]);
+    if !video.filters.is_empty() {
+        cmd.arg("-vf").arg(video.filters.join(","));
     }
     cmd.args(video.codec_args).arg("-shortest").arg(&tmp);
     let res = ok(cmd.output(), "running ffmpeg to build a fixture");
