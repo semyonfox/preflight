@@ -1,7 +1,7 @@
 use crate::preset::Preset;
 use crate::report::Report;
 use crate::rules;
-use crate::types::{CheckId, VideoFacts};
+use crate::types::{CheckId, FrameRate, VideoFacts};
 
 use super::output::{FileType, Output, VideoFormat, delivery_format, prefers, prores_flavour};
 use super::picture::{hd, standard_rate, untagged};
@@ -56,10 +56,10 @@ pub(super) fn picture_options(
         );
     }
     if active(report, CheckId::VariableFrameRate).is_some() {
-        let rate = standard_rate(v.frame_rate.as_f64());
+        let (num, den) = standard_rate(v.frame_rate.as_f64());
         push(
             FixId::ConstantFrameRate,
-            format!("Make the frame rate a steady {}", fmt_rate(rate)),
+            format!("Make the frame rate a steady {} fps", FrameRate { num, den }),
             "Phones and screen recorders change the frame rate on the fly. Festivals and labs need one rate all the way through.".into(),
             vec![CheckId::VariableFrameRate],
         );
@@ -288,10 +288,4 @@ fn fmt_short(seconds: f64) -> String {
     } else {
         format!("{seconds:.0} s")
     }
-}
-
-fn fmt_rate(rate: (u32, u32)) -> String {
-    let r = f64::from(rate.0) / f64::from(rate.1);
-    let s = format!("{r:.3}");
-    format!("{} fps", s.trim_end_matches('0').trim_end_matches('.'))
 }

@@ -1,11 +1,11 @@
 use crate::picture::PictureAnalysis;
-use crate::preset::{Preset, height_name, size};
+use crate::preset::{Preset, height_name, number, size};
 use crate::types::{CheckId, FileFacts, Finding, Severity};
 use crate::vocab::Field;
 
 use super::cinema::Cinema;
 use super::finding;
-use super::text::{fmt_rate, or_list};
+use super::text::or_list;
 
 const FRAME_RATE_EXACT: f64 = 0.001;
 /// this close is the 1000/1001 family (23.976 vs 24), a conform not a re-edit
@@ -30,12 +30,12 @@ pub(super) fn frame_rate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
     if diff <= FRAME_RATE_EXACT {
         return;
     }
-    let wanted = or_list(&rates.iter().map(|r| fmt_rate(*r)).collect::<Vec<_>>());
     let field = Field::FrameRate;
+    let wanted = preset.wants(field);
     let detail = format!(
         "Your film runs at {} fps. {}",
         v.frame_rate,
-        preset.asks_for(field, &preset.wants(field))
+        preset.asks_for(field, &wanted)
     );
     let export = "Resolve Deliver page > Video > Frame rate (the timeline frame rate has to \
                   match). Premiere: Export > Video > Frame Rate.";
@@ -50,7 +50,7 @@ pub(super) fn frame_rate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
             Some(format!(
                 "Ask the festival whether {} fps is fine. If not, export at {} fps: {export}",
                 v.frame_rate,
-                fmt_rate(nearest)
+                number(nearest)
             )),
             vec![],
         ));
@@ -63,7 +63,7 @@ pub(super) fn frame_rate(facts: &FileFacts, preset: &Preset, out: &mut Vec<Findi
             "A frame rate the festival doesn't list stutters on their playback system or gets \
              the film rejected.",
             Some(format!(
-                "Conform to {wanted} fps in the export settings: {export}"
+                "Conform to {wanted} in the export settings: {export}"
             )),
             vec![],
         ));

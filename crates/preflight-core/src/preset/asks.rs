@@ -99,11 +99,7 @@ impl Preset {
                 }
                 or(&all)
             }
-            Field::FrameRate => {
-                let rates: Vec<String> =
-                    self.video.frame_rates.iter().map(|r| number(*r)).collect();
-                format!("{} fps", or(&rates))
-            }
+            Field::FrameRate => format!("{} fps", or(&self.stored(field))),
             _ => match self.limits(field) {
                 Some(text) => text,
                 None => or(&self.names(field)),

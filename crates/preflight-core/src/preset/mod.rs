@@ -14,8 +14,8 @@ use crate::types::Severity;
 use crate::vocab::Field;
 use crate::{Error, Result};
 
-pub(crate) use self::asks::height_name;
 pub use self::asks::{Ask, asks};
+pub(crate) use self::asks::{height_name, number};
 pub use self::bundled::bundled;
 pub use self::form::{Form, Numbers};
 pub use self::own::Library;

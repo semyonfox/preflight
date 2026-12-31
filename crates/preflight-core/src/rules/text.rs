@@ -24,13 +24,8 @@ pub(super) fn or_list<T: ToString>(items: &[T]) -> String {
     }
 }
 
-pub(super) fn fmt_rate(rate: f64) -> String {
-    let s = format!("{rate:.3}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 pub(super) fn fmt_khz(hz: u32) -> String {
-    format!("{} kHz", fmt_rate(f64::from(hz) / 1000.0))
+    format!("{} kHz", crate::preset::number(f64::from(hz) / 1000.0))
 }
 
 pub(super) fn fmt_duration(s: Seconds) -> String {
