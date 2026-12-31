@@ -212,7 +212,7 @@ function pasteBox() {
     }
     go.disabled = true;
     try {
-      fillFrom(await api.readSheet(text.value), said);
+      await fillFrom(text, said);
     } catch (err) {
       said.replaceChildren(el("p", "", `Couldn’t read that: ${presetError(err)}`));
     } finally {
@@ -228,7 +228,10 @@ function pasteBox() {
   return box;
 }
 
-function fillFrom(reading, said) {
+async function fillFrom(text, said) {
+  const original = text.value;
+  const reading = await api.readSheet(original);
+  if (!text.isConnected || !isActive("screen-edit") || text.value !== original) return;
   const form = editor.form;
   const touched = new Set();
   for (const [field, ids] of Object.entries(reading.picks)) {
@@ -318,6 +321,8 @@ async function leaveEditor() {
 
 async function saveEditor(event) {
   event.preventDefault();
+  const form = editor.form;
+  const current = () => editor.form === form && isActive("screen-edit");
   const error = $("#edit-error");
   const fail = (text, target) => {
     error.textContent = text;
@@ -326,16 +331,17 @@ async function saveEditor(event) {
   };
   error.hidden = true;
   await Promise.all([...editor.pickers.values()].map((p) => p.settle()));
+  if (!current()) return;
   const stuck = [...document.querySelectorAll("#edit-form .picker-input")].find((i) => i.value.trim());
   if (stuck) return fail(`We don’t know “${stuck.value.trim()}”. Pick one from the list, or clear it and add it as a reminder.`, stuck);
   const bad = $("#edit-form [aria-invalid]");
   if (bad) return fail(`“${bad.value}” isn’t a number.`, bad);
-  if (!editor.form.name.trim()) return fail("Give your preset a name first.", $("#edit-name"));
+  if (!form.name.trim()) return fail("Give your preset a name first.", $("#edit-name"));
   try {
-    const id = await api.savePreset(editor.form, editor.id);
+    const id = await api.savePreset(form, editor.id);
     await refreshPresets();
-    showPreset(id);
+    if (current()) showPreset(id);
   } catch (err) {
-    fail(presetError(err));
+    if (current()) fail(presetError(err));
   }
 }
