@@ -12,17 +12,17 @@ const VIDEO_HINTS = {
 
 const settings = {
   open() {
-    const o = state.output;
+    this.fill(state.output, state.gpu);
+    openDialog($("#settings"));
+  },
+  fill(o, gpu) {
     $("#set-video").value = o.video;
     $("#set-sound").value = o.sound;
     $("#set-file-type").value = o.file_type;
     for (const r of document.querySelectorAll("#settings input[name=quality]")) r.checked = r.value === o.quality;
     this.folder = o.folder;
-    $("#set-gpu").checked = state.gpu;
+    $("#set-gpu").checked = gpu;
     this.sync();
-    // a dialog keeps its last returnValue, and Escape doesn't reset it
-    $("#settings").returnValue = "";
-    $("#settings").showModal();
   },
   sync() {
     const video = $("#set-video").value;
@@ -54,8 +54,7 @@ const settings = {
     };
   },
   async save() {
-    state.output = this.read();
-    localStorage.setItem("preflight.output", JSON.stringify(state.output));
+    saveOutput(this.read());
     state.gpu = $("#set-gpu").checked;
     localStorage.setItem("preflight.gpu", state.gpu ? "auto" : "off");
     if (state.outcome && $("#screen-result").hasAttribute("data-active")) {
@@ -85,15 +84,7 @@ const settings = {
       });
     }
     $("#set-folder-pick").addEventListener("click", () => this.pick());
-    $("#settings-reset").addEventListener("click", () => {
-      $("#set-video").value = "auto";
-      $("#set-sound").value = "auto";
-      $("#set-file-type").value = "auto";
-      for (const r of document.querySelectorAll("#settings input[name=quality]")) r.checked = r.value === "high";
-      $("#set-gpu").checked = true;
-      this.folder = null;
-      this.sync();
-    });
+    $("#settings-reset").addEventListener("click", () => this.fill(OUTPUT_DEFAULT, true));
     $("#settings").addEventListener("close", async () => {
       if ($("#settings").returnValue === "done") await this.save();
       if (this.reopenFix) {
@@ -103,12 +94,7 @@ const settings = {
     });
   },
   async pick() {
-    try {
-      const picked = await api.pickFolder();
-      if (picked) this.folder = Array.isArray(picked) ? picked[0] : picked;
-    } catch {
-      // closing the picker isn't an error
-    }
+    this.folder = await pickFolder(this.folder);
     this.sync();
   },
   folder: null,

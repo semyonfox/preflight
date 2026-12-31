@@ -16,13 +16,34 @@ const api = window.__TAURI__ ? tauriApi() : window.PreflightDev.api;
 // how fixed copies are written; field names match fix::Output in the core
 const OUTPUT_DEFAULT = { video: "auto", quality: "high", sound: "auto", file_type: "auto", folder: null };
 
-function loadOutput() {
+function loadOutput(key, defaults) {
   try {
-    const saved = JSON.parse(localStorage.getItem("preflight.output") || "{}");
-    return { ...OUTPUT_DEFAULT, ...saved };
+    const saved = JSON.parse(localStorage.getItem(key) || "{}");
+    return { ...defaults, ...saved };
   } catch {
-    return { ...OUTPUT_DEFAULT };
+    return { ...defaults };
   }
+}
+
+function saveOutput(output) {
+  state.output = output;
+  localStorage.setItem("preflight.output", JSON.stringify(output));
+}
+
+async function pickFolder(current) {
+  try {
+    const picked = await api.pickFolder();
+    if (picked) return Array.isArray(picked) ? picked[0] : picked;
+  } catch {
+    // closing the picker isn't an error
+  }
+  return current;
+}
+
+function openDialog(dialog) {
+  // a dialog keeps its last returnValue, and Escape doesn't reset it
+  dialog.returnValue = "";
+  dialog.showModal();
 }
 
 const state = {
@@ -35,7 +56,7 @@ const state = {
   fixedFrom: null,
   converted: false,
   making: null,
-  output: loadOutput(),
+  output: loadOutput("preflight.output", OUTPUT_DEFAULT),
   gpu: localStorage.getItem("preflight.gpu") !== "off",
   // the shell outlives a webview reload, so the sequence does too
   attempt: Number(sessionStorage.getItem("preflight.attempt")) || 0,

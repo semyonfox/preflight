@@ -173,16 +173,20 @@ function wire() {
       delete btn.dataset.said;
     }, 2500);
   });
-  $("#fix-folder").addEventListener("click", () => chooseFolder("fix"));
   convertSheet.wire();
-  $("#fix-sheet").addEventListener("close", () => {
-    if ($("#fix-sheet").returnValue !== "go") {
-      api.stopEstimating().catch(() => {});
-      return;
-    }
-    const ids = tickedFixes();
-    if (ids.length) runFix(ids);
-  });
+  for (const kind of ["fix", "convert"]) {
+    const dialog = $(`#${kind}-sheet`);
+    $(`#${kind}-folder`).addEventListener("click", () => chooseFolder(kind));
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue !== "go") {
+        api.stopEstimating().catch(() => {});
+        return;
+      }
+      if (kind === "convert") return runFix(["convert"], convertSheet.output());
+      const ids = tickedFixes();
+      if (ids.length) runFix(ids);
+    });
+  }
   $("#peek").addEventListener("close", () => {
     $("#peek-audio").pause();
   });
