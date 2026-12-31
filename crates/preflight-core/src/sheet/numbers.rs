@@ -9,91 +9,58 @@ pub(super) enum Bound {
     Exactly,
 }
 
-const BEFORE: &[(&str, Bound)] = &[
-    ("max", Bound::AtMost),
-    ("maximum", Bound::AtMost),
-    ("up to", Bound::AtMost),
-    ("more than", Bound::AtMost),
-    ("larger than", Bound::AtMost),
-    ("bigger than", Bound::AtMost),
-    ("higher than", Bound::AtMost),
-    ("greater than", Bound::AtMost),
-    ("exceed", Bound::AtMost),
-    ("exceeding", Bound::AtMost),
-    ("under", Bound::AtMost),
-    ("below", Bound::AtMost),
-    ("less than", Bound::AtMost),
-    ("smaller than", Bound::AtMost),
-    ("limit", Bound::AtMost),
-    ("limited to", Bound::AtMost),
-    ("min", Bound::AtLeast),
-    ("minimum", Bound::AtLeast),
-    ("at least", Bound::AtLeast),
-    ("from", Bound::AtLeast),
-    ("no less than", Bound::AtLeast),
-    ("no lower than", Bound::AtLeast),
-    ("no smaller than", Bound::AtLeast),
-    ("not less than", Bound::AtLeast),
-    ("not lower than", Bound::AtLeast),
-];
-
-const AFTER: &[(&str, Bound)] = &[
-    ("max", Bound::AtMost),
-    ("maximum", Bound::AtMost),
-    ("limit", Bound::AtMost),
-    ("or less", Bound::AtMost),
-    ("or lower", Bound::AtMost),
-    ("or below", Bound::AtMost),
-    ("or smaller", Bound::AtMost),
-    ("or under", Bound::AtMost),
-    ("min", Bound::AtLeast),
-    ("minimum", Bound::AtLeast),
-    ("or more", Bound::AtLeast),
-    ("or higher", Bound::AtLeast),
-    ("or above", Bound::AtLeast),
-    ("or better", Bound::AtLeast),
-    ("or greater", Bound::AtLeast),
-    ("or larger", Bound::AtLeast),
-    ("and above", Bound::AtLeast),
-    ("and higher", Bound::AtLeast),
-    ("and up", Bound::AtLeast),
-];
+fn single_bound(word: &str) -> Option<Bound> {
+    match word {
+        "max" | "maximum" | "limit" => Some(Bound::AtMost),
+        "min" | "minimum" => Some(Bound::AtLeast),
+        _ => None,
+    }
+}
 
 /// whether the value in tokens `from..to` is a floor, a ceiling or the
 /// number itself. reads no further back than the value before it
 pub(super) fn bound(s: &Segment, claimed: &[bool], from: usize, to: usize) -> Bound {
+    use Bound::{AtLeast, AtMost, Exactly};
     if to < s.tokens.len() && !s.gap(to).contains([',', ':', '/']) {
-        let after = (to..s.tokens.len().min(to + 3))
-            .map(|i| s.word(i))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let hit = AFTER
-            .iter()
-            .find(|(p, _)| after == *p || after.starts_with(&format!("{p} ")));
-        if let Some((_, b)) = hit {
-            return *b;
+        let after = match (s.word(to), s.word(to + 1)) {
+            ("or", "less" | "lower" | "below" | "smaller" | "under") => Some(AtMost),
+            ("or", "more" | "higher" | "above" | "better" | "greater" | "larger")
+            | ("and", "above" | "higher" | "up") => Some(AtLeast),
+            (word, _) => single_bound(word),
+        };
+        if let Some(b) = after {
+            return b;
         }
     }
-    let start = (from.saturating_sub(7)..from)
+    let mut before: Vec<_> = (from.saturating_sub(7)..from)
         .rev()
         .take_while(|i| !claimed[*i] && s.tokens[*i].number.is_none())
-        .last()
-        .unwrap_or(from);
-    let before = format!(
-        " {} ",
-        (start..from)
-            .map(|i| s.word(i))
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    BEFORE
-        .iter()
-        .filter_map(|(p, b)| {
-            let at = before.rfind(&format!(" {p} "))?;
-            Some((at + p.len(), p.len(), *b))
-        })
-        .max_by_key(|(end, len, _)| (*end, *len))
-        .map_or(Bound::Exactly, |(_, _, b)| b)
+        .map(|i| s.word(i))
+        .collect();
+    before.reverse();
+    // nearest phrase first, with "no less than" ahead of "less than"
+    while let Some(&last) = before.last() {
+        let limit = match before.as_slice() {
+            [.., "no" | "not", "less" | "lower", "than"]
+            | [.., "no", "smaller", "than"]
+            | [.., "at", "least"]
+            | [.., "from"] => Some(AtLeast),
+            [
+                ..,
+                "more" | "larger" | "bigger" | "higher" | "greater",
+                "than",
+            ]
+            | [.., "less" | "smaller", "than"]
+            | [.., "up" | "limited", "to"]
+            | [.., "exceed" | "exceeding" | "under" | "below"] => Some(AtMost),
+            _ => single_bound(last),
+        };
+        if let Some(b) = limit {
+            return b;
+        }
+        before.pop();
+    }
+    Exactly
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -107,22 +74,19 @@ pub(super) enum Unit {
 
 /// the unit starting at token `i`, and how many tokens it takes
 pub(super) fn unit(s: &Segment, i: usize) -> Option<(Unit, usize)> {
-    let next = s.word(i + 1);
-    let per_second = |n: usize| match next {
-        "s" | "sec" if s.gap(i + 1).contains('/') => Some(n + 1),
-        "per" if s.word(i + 2).starts_with("sec") => Some(n + 2),
-        "second" | "sec" if s.gap(i + 1).contains('/') => Some(n + 1),
+    let per_second = match s.word(i + 1) {
+        "s" | "sec" | "second" if s.gap(i + 1).contains('/') => Some(2),
+        "per" if s.word(i + 2).starts_with("sec") => Some(3),
         _ => None,
     };
-    let rate = |scale: f64| Some((Unit::Megabits(scale), per_second(1)?));
+    let rate = |scale| Some((Unit::Megabits(scale), per_second.unwrap_or(1)));
     match s.word(i) {
-        "mbps" | "mbits" => Some((Unit::Megabits(1.0), per_second(1).unwrap_or(1))),
-        "kbps" | "kbits" => Some((Unit::Megabits(1e-3), per_second(1).unwrap_or(1))),
-        "mbit" | "megabit" | "megabits" => rate(1.0).or(Some((Unit::Megabits(1.0), 1))),
-        "kbit" | "kilobits" => rate(1e-3).or(Some((Unit::Megabits(1e-3), 1))),
-        "kb" => rate(1e-3),
-        "mb" | "megabytes" => rate(1.0).or(Some((Unit::Gigabytes(1e-3), 1))),
-        "gb" | "gib" | "gig" | "gigs" | "gigabyte" | "gigabytes" if per_second(1).is_none() => {
+        "mbps" | "mbits" | "mbit" | "megabit" | "megabits" => rate(1.0),
+        "kbps" | "kbits" | "kbit" | "kilobits" => rate(1e-3),
+        "kb" if per_second.is_some() => rate(1e-3),
+        "mb" | "megabytes" if per_second.is_some() => rate(1.0),
+        "mb" | "megabytes" => Some((Unit::Gigabytes(1e-3), 1)),
+        "gb" | "gib" | "gig" | "gigs" | "gigabyte" | "gigabytes" if per_second.is_none() => {
             Some((Unit::Gigabytes(1.0), 1))
         }
         "tb" => Some((Unit::Gigabytes(1000.0), 1)),
