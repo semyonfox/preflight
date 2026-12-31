@@ -4,13 +4,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::fix::{Quality, VideoFormat, VideoPlan};
 use crate::tools::{self, Tools};
+use crate::types::FilmKey;
 use crate::{Error, Result};
 
 const SAMPLES: usize = 6;
@@ -271,21 +272,16 @@ pub(crate) struct Job<'a> {
     pub hardware: bool,
 }
 
-type Key = (PathBuf, u64, String, bool);
+type Key = (FilmKey, String, bool);
+static KEPT: LazyLock<Mutex<HashMap<Key, Estimate>>> = LazyLock::new(Default::default);
 
-fn kept() -> &'static Mutex<HashMap<Key, Estimate>> {
-    static K: OnceLock<Mutex<HashMap<Key, Estimate>>> = OnceLock::new();
-    K.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn key(job: &Job) -> Key {
-    let size = std::fs::metadata(job.src).map_or(0, |m| m.len());
+pub(crate) fn key(job: &Job) -> Option<Key> {
     let plan = format!("{:?} {:.3} {:.3}", job.plan, job.from, job.to);
-    (job.src.to_path_buf(), size, plan, job.hardware)
+    Some((FilmKey::of(job.src)?, plan, job.hardware))
 }
 
-pub(crate) fn known(job: &Job) -> Option<Estimate> {
-    kept().lock().ok()?.get(&key(job)).cloned()
+pub(crate) fn known(key: &Key) -> Option<Estimate> {
+    KEPT.lock().ok()?.get(key).cloned()
 }
 
 /// start a quarter frame early so seeking and decoding select the same first frame
@@ -311,7 +307,8 @@ fn spots(from: f64, to: f64, fps: f64) -> Vec<(f64, f64)> {
 }
 
 pub(crate) fn run(tools: &Tools, job: &Job, cancel: &AtomicBool) -> Result<Estimate> {
-    if let Some(e) = known(job) {
+    let before = key(job);
+    if let Some(e) = before.as_ref().and_then(known) {
         return Ok(e);
     }
     let metric = if tools.has_filter("libvmaf") {
@@ -346,9 +343,11 @@ pub(crate) fn run(tools: &Tools, job: &Job, cancel: &AtomicBool) -> Result<Estim
         hardware: hw,
     };
     if !cancel.load(Ordering::SeqCst)
-        && let Ok(mut k) = kept().lock()
+        && let Some(key) = before
+        && key.0.unchanged()
+        && let Ok(mut k) = KEPT.lock()
     {
-        k.insert(key(job), estimate.clone());
+        k.insert(key, estimate.clone());
     }
     Ok(estimate)
 }

@@ -1,5 +1,6 @@
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,20 @@ impl fmt::Display for FrameRate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = format!("{:.3}", self.as_f64());
         f.write_str(s.trim_end_matches('0').trim_end_matches('.'))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FilmKey(PathBuf, u64, Option<SystemTime>);
+
+impl FilmKey {
+    pub fn of(path: &Path) -> Option<Self> {
+        let meta = path.metadata().ok()?;
+        Some(Self(path.to_owned(), meta.len(), meta.modified().ok()))
+    }
+
+    pub fn unchanged(&self) -> bool {
+        Self::of(&self.0).as_ref() == Some(self)
     }
 }
 
