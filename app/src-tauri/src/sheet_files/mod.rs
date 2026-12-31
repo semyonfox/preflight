@@ -89,6 +89,6 @@ fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> Result<String, String> {
     if !bytes.len().is_multiple_of(2) {
         return Err(BROKEN.into());
     }
-    let words: Vec<u16> = bytes.chunks_exact(2).map(|p| word([p[0], p[1]])).collect();
+    let words: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|p| word(*p)).collect();
     String::from_utf16(&words).map_err(|_| BROKEN.into())
 }
