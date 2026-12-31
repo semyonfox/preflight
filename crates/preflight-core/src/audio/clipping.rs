@@ -634,20 +634,21 @@ mod tests {
         let Some(full) = through_aac("aac-full", 1.0, 1.0) else {
             return;
         };
-        let exact = {
-            let mut d = ClippingDetector::new(1, SR, false);
-            d.feed(&full);
-            d.finish()
-        };
         let mut d = ClippingDetector::new(1, SR, true);
         d.feed(&full);
         let r = d.finish();
-        // AAC puts a full-scale clip's tops around −0.5 dBFS with ripple,
-        // so the exact test only sees the encoder's overshoot at the start
+        // how close the tops stay to full scale depends on the encoder:
+        // ffmpeg 6.1 leaves them around −0.5 dBFS, 9.1 almost where they were
+        let clipped = (0..4 * SR)
+            .map(|i| f64::from(i) / f64::from(SR))
+            .filter(|t| {
+                let swell = 0.6 + 0.4 * (std::f64::consts::PI * t).sin();
+                (1.6 * (std::f64::consts::TAU * 220.0 * t).sin() * swell).abs() >= 1.0
+            })
+            .count() as u64;
         assert!(
-            exact.clipped_samples * 10 < r.clipped_samples,
-            "exact {} lossy {}",
-            exact.clipped_samples,
+            r.clipped_samples * 2 > clipped,
+            "found {} of {clipped}",
             r.clipped_samples
         );
         assert!(
