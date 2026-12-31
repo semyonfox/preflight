@@ -9,32 +9,24 @@ function sheetFile(text, go, said) {
   choose.type = "button";
   const status = el("p", "sheet-status");
   status.setAttribute("role", "status");
-  let busy = false;
   editor.importFile = async (paths) => {
-    if (busy || readingSheet) {
-      status.textContent = "A rules file is still being read. Try again in a moment, or paste the rules below.";
+    if (readingSheet || go.disabled) {
+      status.textContent = "The rules are still being read. Try again in a moment.";
       return;
     }
     if (paths.length !== 1) {
       status.textContent = "Choose one rules file at a time, or paste the rules below.";
       return;
     }
-    busy = readingSheet = true;
-    if (text.value.trim() && !(await confirmSheet("Replace the text?", "The file will replace the text above the fields. Your fields will stay, and anything we recognise will be added.", "Read file"))) {
-      busy = readingSheet = false;
-      return;
-    }
-    if (!box.isConnected) {
-      busy = readingSheet = false;
-      return;
-    }
-    const original = text.value;
     const save = $("#edit-form [type=submit]");
-    save.disabled = true;
-    choose.disabled = go.disabled = true;
-    status.textContent = `Reading ${baseName(paths[0])} on this computer…`;
-    box.setAttribute("aria-busy", "true");
+    readingSheet = true;
     try {
+      if (text.value.trim() && !(await confirmSheet("Replace the text?", "The file will replace the text above the fields. Your fields will stay, and anything we recognise will be added.", "Read file"))) return;
+      if (!box.isConnected || !isActive("screen-edit")) return;
+      const original = text.value;
+      save.disabled = choose.disabled = go.disabled = true;
+      status.textContent = `Reading ${baseName(paths[0])} on this computer…`;
+      box.setAttribute("aria-busy", "true");
       const extracted = await api.importSheet(paths[0]);
       if (!box.isConnected || !isActive("screen-edit")) return;
       if (text.value !== original) {
@@ -44,15 +36,12 @@ function sheetFile(text, go, said) {
       text.value = extracted;
       editor.dirty = true;
       status.textContent = `Read ${baseName(paths[0])}. Check the text and fields. Tables and separate sets of rules may need correcting.`;
-      const reading = await api.readSheet(extracted);
-      if (!box.isConnected || !isActive("screen-edit") || text.value !== extracted) return;
-      fillFrom(reading, said);
+      await fillFrom(text, said);
     } catch (err) {
       if (box.isConnected) status.textContent = presetError(err);
     } finally {
-      busy = readingSheet = false;
-      choose.disabled = go.disabled = false;
-      save.disabled = false;
+      readingSheet = false;
+      save.disabled = choose.disabled = go.disabled = false;
       box.removeAttribute("aria-busy");
     }
   };
