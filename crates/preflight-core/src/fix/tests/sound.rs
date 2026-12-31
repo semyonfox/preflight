@@ -17,11 +17,14 @@ fn untouched_sound_is_copied_unless_the_file_type_cant_carry_it() {
         duration: None,
         start_time: None,
     };
-    assert_eq!(carried_codec(&sound("pcm_s24le"), false), None);
-    assert_eq!(carried_codec(&sound("pcm_s24le"), true), Some("aac"));
-    assert_eq!(carried_codec(&sound("aac"), true), None);
-    assert_eq!(carried_codec(&sound("flac"), false), Some("pcm_s24le"));
-    assert_eq!(carried_codec(&sound("opus"), true), Some("aac"));
+    assert_eq!(carried_codec(&sound("pcm_s24le"), false, false), None);
+    assert_eq!(carried_codec(&sound("pcm_s24le"), true, false), Some("aac"));
+    assert_eq!(carried_codec(&sound("aac"), true, false), None);
+    assert_eq!(
+        carried_codec(&sound("flac"), false, false),
+        Some("pcm_s24le")
+    );
+    assert_eq!(carried_codec(&sound("opus"), true, false), Some("aac"));
 }
 
 #[test]

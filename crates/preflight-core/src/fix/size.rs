@@ -98,11 +98,12 @@ fn sound_bytes(
 ) -> f64 {
     let f = &report.file;
     let checked = checked_stream(report).or(f.audio.first());
+    let conform = conform_ratio(ids, report, preset).is_some();
     let mut sound = 0.0;
     for a in &f.audio {
         let is_checked = checked.is_some_and(|c| c.audio_index == a.audio_index);
         if !is_checked || !ids.iter().any(|i| i.touches_audio()) {
-            sound += match carried_codec(a, mp4) {
+            sound += match carried_codec(a, mp4, conform) {
                 Some("aac") => aac_rate(a.channels) as f64 * seconds / 8.0,
                 Some(_) => f64::from(a.sample_rate) * 24.0 * f64::from(a.channels) * seconds / 8.0,
                 None => audio_bytes(a, seconds),

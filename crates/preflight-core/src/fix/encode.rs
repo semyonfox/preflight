@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
@@ -11,7 +11,7 @@ use crate::{Error, Result};
 use super::picture::VideoPlan;
 use super::publish::TOO_LARGE;
 use super::sound::AudioPlan;
-use super::sound_codec::{aac_args, carried_codec};
+use super::sound_codec::{carried_codec, codec_args};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn encode(
@@ -81,14 +81,6 @@ pub(super) fn encode(
     }
 
     // ADR-0004
-    let lossless = |cmd: &mut Command, a: &AudioFacts| {
-        let n = a.audio_index;
-        if mp4 {
-            aac_args(cmd, n, a.channels);
-        } else {
-            cmd.arg(format!("-c:a:{n}")).arg("pcm_s24le");
-        }
-    };
     if !report.file.audio.is_empty() {
         cmd.args(["-map", "0:a", "-c:a", "copy"]);
         for a in &report.file.audio {
@@ -100,22 +92,16 @@ pub(super) fn encode(
                 let rate = (f64::from(a.sample_rate) * ratio).round();
                 cmd.arg(format!("-filter:a:{n}"))
                     .arg(format!("asetrate={rate:.0},aresample={}", a.sample_rate));
-                lossless(&mut cmd, a);
-                continue;
             }
-            if carried_codec(a, mp4).is_some() {
-                lossless(&mut cmd, a);
+            if let Some(codec) = carried_codec(a, mp4, conform.is_some()) {
+                codec_args(&mut cmd, n, codec, a.channels);
             }
         }
     }
     if let (Some(stream), Some(plan)) = (stream, audio) {
         let n = stream.audio_index;
         let codec = plan.codec.unwrap_or("pcm_s24le");
-        if codec == "aac" {
-            aac_args(&mut cmd, n, plan.out_channels);
-        } else {
-            cmd.arg(format!("-c:a:{n}")).arg(codec);
-        }
+        codec_args(&mut cmd, n, codec, plan.out_channels);
         if let Some(f) = plan.filters() {
             cmd.arg(format!("-filter:a:{n}")).arg(f);
         }
