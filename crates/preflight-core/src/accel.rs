@@ -140,12 +140,8 @@ fn speed(
     ])
     .arg("-i")
     .arg(tools::media_path(path));
-    for graph in picture::graphs() {
-        cmd.arg("-filter_complex").arg(graph);
-    }
-    cmd.args(["-map", "[dout]", "-f", "null", "-"])
-        .args(["-map", "[mout]", "-f", "null", "-"])
-        .args(["-map", "[lout]", "-f", "null", "-"])
+    picture::add_graphs(&mut cmd);
+    cmd.args(["-f", "null", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

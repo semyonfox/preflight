@@ -1,3 +1,5 @@
+use std::process::Command;
+
 use serde::Serialize;
 
 use crate::framing::{FramingAnalyser, FramingStats};
@@ -5,7 +7,7 @@ use crate::levels::{LevelsAnalyser, LevelsStats};
 use crate::motion::{MotionAnalyser, MotionStats};
 use crate::types::{Seconds, TimeRange};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct PictureAnalysis {
     /// runs of ≥ 0.5 s where ≥ 98% of pixels are under 10% luminance
     pub black: Vec<TimeRange>,
@@ -61,7 +63,7 @@ const MOTION_PRE_H: usize = 144;
 const DAMAGE_KEEP: usize = 20;
 
 /// ADR-0001
-pub(crate) fn graphs() -> [String; 3] {
+fn graphs() -> [String; 3] {
     [
         format!(
             "[0:V:0]crop=w='min(iw,{IDET_W})':h='min(ih,{IDET_H})':\
@@ -78,6 +80,17 @@ pub(crate) fn graphs() -> [String; 3] {
              metadata=print:key=lavfi.signalstats.YDIF[mout]"
         ),
     ]
+}
+
+/// runs the graphs over the first input. what comes next on the command line
+/// says where the levels samples, the one picture output, go
+pub(crate) fn add_graphs(cmd: &mut Command) {
+    for graph in graphs() {
+        cmd.arg("-filter_complex").arg(graph);
+    }
+    cmd.args(["-map", "[dout]", "-f", "null", "-"])
+        .args(["-map", "[mout]", "-f", "null", "-"])
+        .args(["-map", "[lout]"]);
 }
 
 /// interlacing lives in alternate lines. crop around the centre without rescaling those lines
@@ -169,35 +182,26 @@ impl FrameLog {
         if partial {
             d.partial_file = true;
         }
-        match source {
-            Source::Picture => {
-                // a recording that starts mid-stream makes the decoder
-                // grumble until its first whole frame; that isn't damage
-                if self.time.is_none() && !partial {
-                    return true;
-                }
-                let t = self.time.unwrap_or(0.0);
-                if self.last_picture == Some(t) {
-                    return true;
-                }
-                self.last_picture = Some(t);
-                d.errors += 1;
-                if d.at.len() < DAMAGE_KEEP {
-                    d.at.push(t);
-                }
-            }
-            Source::Sound => {
-                // the sound can run ahead of the first picture frame
-                let t = self.time.unwrap_or(0.0);
-                if self.last_sound == Some(t) {
-                    return true;
-                }
-                self.last_sound = Some(t);
-                d.sound_errors += 1;
-                if d.sound_at.len() < DAMAGE_KEEP {
-                    d.sound_at.push(t);
-                }
-            }
+        let sound = source == Source::Sound;
+        // a recording that starts mid-stream makes the decoder grumble until
+        // its first whole frame; that isn't damage. the sound can run ahead
+        // of the picture, so its errors count from the start
+        if !sound && self.time.is_none() && !partial {
+            return true;
+        }
+        let t = self.time.unwrap_or(0.0);
+        let (last, errors, at) = if sound {
+            (&mut self.last_sound, &mut d.sound_errors, &mut d.sound_at)
+        } else {
+            (&mut self.last_picture, &mut d.errors, &mut d.at)
+        };
+        if *last == Some(t) {
+            return true;
+        }
+        *last = Some(t);
+        *errors += 1;
+        if at.len() < DAMAGE_KEEP {
+            at.push(t);
         }
         if d.examples.len() < DAMAGE_KEEP {
             d.examples.push(line.to_string());
@@ -307,11 +311,7 @@ pub fn parse_log(stderr: &str) -> PictureAnalysis {
         interlace,
         vfr_ratio,
         vfr_spread,
-        levels: None,
-        framing: None,
-        motion: None,
-        damage: Damage::default(),
-        last_frame: None,
+        ..PictureAnalysis::default()
     }
 }
 

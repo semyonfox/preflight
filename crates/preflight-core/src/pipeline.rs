@@ -224,10 +224,7 @@ pub fn measure(
         read::film(
             tools,
             path,
-            sound.as_ref().map(|s| read::Sound {
-                stream: s.stream,
-                roles: s.roles,
-            }),
+            sound,
             want_picture,
             hw,
             duration,
@@ -251,14 +248,7 @@ pub fn measure(
     // sound times onto the file's clock: ffmpeg moves the earliest stream
     // to zero, and a sound track that starts later starts that much later
     if let (Some(a), Some(s)) = (film.audio.as_mut(), stream) {
-        let first = facts
-            .video
-            .as_ref()
-            .and_then(|v| v.start_time)
-            .into_iter()
-            .chain(facts.audio.iter().filter_map(|x| x.start_time))
-            .fold(f64::INFINITY, f64::min);
-        if let Some(start) = s.start_time.filter(|_| first.is_finite()) {
+        if let (Some(start), Some(first)) = (s.start_time, facts.first_start()) {
             a.shift(start - first);
         }
     }

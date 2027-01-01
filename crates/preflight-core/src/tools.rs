@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 
 use crate::{Error, Result};
@@ -171,17 +171,21 @@ pub(crate) fn read_lossy(mut r: impl Read) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// runs to completion and turns a non-zero exit into Error::ToolFailed.
-/// stderr is still available on success, which picture.rs relies on
+pub(crate) fn succeeded(tool: &'static str, status: ExitStatus, stderr: String) -> Result<()> {
+    if status.success() {
+        return Ok(());
+    }
+    Err(Error::ToolFailed {
+        tool,
+        status: status.to_string(),
+        stderr,
+    })
+}
+
 pub(crate) fn run_checked(tool: &'static str, cmd: &mut Command) -> Result<Output> {
     let out = cmd.output()?;
-    if !out.status.success() {
-        return Err(Error::ToolFailed {
-            tool,
-            status: out.status.to_string(),
-            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        });
-    }
+    let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    succeeded(tool, out.status, said)?;
     Ok(out)
 }
 

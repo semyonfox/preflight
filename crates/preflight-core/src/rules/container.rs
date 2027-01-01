@@ -120,13 +120,8 @@ pub(super) fn av_length(facts: &FileFacts, audio: &AudioAnalysis, out: &mut Vec<
     let Some(vd) = v.duration.filter(|d| *d > 0.0) else {
         return;
     };
-    let first = v
-        .start_time
-        .into_iter()
-        .chain(facts.audio.iter().filter_map(|a| a.start_time))
-        .fold(f64::INFINITY, f64::min);
-    let video_start = match (v.start_time, first.is_finite()) {
-        (Some(s), true) => s - first,
+    let video_start = match (v.start_time, facts.first_start()) {
+        (Some(start), Some(first)) => start - first,
         _ => 0.0,
     };
     let diff = audio.end() - (video_start + vd);
