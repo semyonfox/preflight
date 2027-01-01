@@ -26,11 +26,11 @@ use crate::report::Report;
 use crate::types::{AudioFacts, CheckId, Finding, Severity};
 
 pub use self::carried::{carried_findings, restore_carried};
-pub use self::names::{convert_path, copy_path, output_path, output_path_for};
-pub use self::options::{FixOption, options, options_for};
+pub use self::names::{convert_path, copy_path, output_path};
+pub use self::options::{FixOption, options};
 pub use self::output::{FileType, Output, Quality, SoundFormat, VideoFormat};
 pub(crate) use self::picture::VideoPlan;
-pub use self::run::{apply, apply_with};
+pub use self::run::apply;
 pub use self::size::{FixEstimate, estimate, estimated_size};
 pub use self::sound_codec::{SoundWrite, sound_written};
 

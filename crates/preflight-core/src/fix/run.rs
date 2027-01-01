@@ -21,35 +21,14 @@ use super::picture::{VideoPlan, video_plan};
 use super::publish::{move_into_place, partial_path, sweep_stale_partials};
 use super::sound::shape_audio;
 use super::sound_codec::audio_codec;
-use super::timing::{chosen_cut, conform_ratio, content_length, kept_range};
+use super::timing::{chosen_cut, conform_ratio, kept_range};
 use super::{FixId, checked_stream};
 
 /// a second pass with a lower ceiling if the first still peaked over
 const MAX_ATTEMPTS: usize = 2;
 
-pub fn apply(
-    tools: &Tools,
-    report: &Report,
-    preset: &Preset,
-    ids: &[FixId],
-    out: &Path,
-    progress: &(dyn Fn(Progress) + Sync),
-    cancel: &AtomicBool,
-) -> Result<Report> {
-    apply_with(
-        tools,
-        report,
-        preset,
-        ids,
-        out,
-        &Output::default(),
-        progress,
-        cancel,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
-pub fn apply_with(
+pub fn apply(
     tools: &Tools,
     report: &Report,
     preset: &Preset,
@@ -147,13 +126,12 @@ pub fn apply_with(
             .findings
             .iter()
             .any(|f| f.check == CheckId::FastStart);
-    let ratio = conform_ratio(ids, report, preset).unwrap_or(1.0);
+    let conform = conform_ratio(ids, report, preset);
+    let ratio = conform.unwrap_or(1.0);
     // cut as the copy is written, on its own clock: a conform plays faster,
     // so its cut lands earlier
-    let cut = chosen_cut(report, ids);
-    let trim = cut
-        .as_ref()
-        .map(|c| (c.start / ratio, c.end.map(|e| (e - c.start) / ratio)));
+    let trim =
+        chosen_cut(report, ids).map(|c| (c.start / ratio, c.end.map(|e| (e - c.start) / ratio)));
     // a second pass only changes the sound: the picture a first pass
     // re-encoded is taken from its copy, and so are its measurements
     let mut redone: Option<(TempFile, Option<PictureAnalysis>, Option<String>)> = None;
@@ -172,7 +150,7 @@ pub fn apply_with(
             &partial.0,
             mp4,
             faststart,
-            conform_ratio(ids, report, preset),
+            conform,
             &|f| clock.encoding(f),
             cancel,
         )?;
@@ -199,11 +177,8 @@ pub fn apply_with(
         // ffmpeg finishes happily when the original is cut short under it
         // (a re-export over the same name, a pulled drive): a copy shorter
         // than the original is a failure, not a fixed film
-        let content = content_length(report);
-        let kept = cut
-            .as_ref()
-            .map_or(content, |c| c.end.unwrap_or(content).min(content) - c.start);
-        let expected = kept / ratio;
+        let (from, to) = kept_range(report, ids);
+        let expected = (to - from) / ratio;
         if fixed.file.duration < expected - (expected * 0.002).max(1.0) {
             return Err(Error::Fix(format!(
                 "the copy came out {} long instead of {}: the original changed or couldn't be read to the end while it was being made",

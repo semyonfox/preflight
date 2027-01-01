@@ -161,18 +161,12 @@ pub struct Hardware {
 
 /// ADR-0001
 fn start_quality(kind: HwKind, hevc: bool, q: Quality) -> i32 {
-    let i = match q {
-        Quality::Best => 0,
-        Quality::High => 1,
-        Quality::Smaller => 2,
-    };
     let table: [[i32; 3]; 2] = match kind {
-        HwKind::Nvenc => [[14, 17, 21], [16, 19, 24]],
-        HwKind::Qsv | HwKind::VaapiIcq => [[14, 17, 21], [16, 19, 24]],
+        HwKind::Nvenc | HwKind::Qsv | HwKind::VaapiIcq => [[14, 17, 21], [16, 19, 24]],
         HwKind::Vaapi | HwKind::Amf => [[14, 17, 21], [17, 20, 25]],
         HwKind::VideoToolbox => [[80, 70, 58], [80, 70, 58]],
     };
-    table[usize::from(hevc)][i]
+    table[usize::from(hevc)][q as usize]
 }
 
 impl Hardware {

@@ -60,11 +60,7 @@ pub(super) fn deep(v: &VideoFacts) -> bool {
 
 /// ADR-0004
 pub(super) fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> Vec<String> {
-    let crf = |best, high, smaller| match output.quality {
-        Quality::Best => best,
-        Quality::High => high,
-        Quality::Smaller => smaller,
-    };
+    let quality = output.quality as usize;
     let prores = |encoder: &'static str, profile: &'static str| {
         vec![
             "-c:v",
@@ -96,7 +92,7 @@ pub(super) fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> 
             "-preset",
             "slow",
             "-crf",
-            crf("13", "16", "20"),
+            ["13", "16", "20"][quality],
             "-profile:v",
             "high",
             "-pix_fmt",
@@ -109,7 +105,7 @@ pub(super) fn encoder_args(format: VideoFormat, output: &Output, deep: bool) -> 
             "-preset",
             "medium",
             "-crf",
-            crf("16", "19", "24"),
+            ["16", "19", "24"][quality],
             "-pix_fmt",
             if deep { "yuv420p10le" } else { "yuv420p" },
             "-tag:v",

@@ -33,11 +33,7 @@ fn covers(id: FixId, f: &Finding) -> bool {
     }
 }
 
-pub fn options(report: &Report, preset: &Preset) -> Vec<FixOption> {
-    options_for(report, preset, &Output::default())
-}
-
-pub fn options_for(report: &Report, preset: &Preset, output: &Output) -> Vec<FixOption> {
+pub fn options(report: &Report, preset: &Preset, output: &Output) -> Vec<FixOption> {
     let mut out = Vec::new();
     let mut push = |id: FixId, title: String, description: String, checks: Vec<CheckId>| {
         let slow = id.reencodes_video();

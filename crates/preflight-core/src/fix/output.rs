@@ -61,6 +61,7 @@ impl VideoFormat {
     }
 }
 
+/// best first: the encoder tables are indexed by it
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quality {

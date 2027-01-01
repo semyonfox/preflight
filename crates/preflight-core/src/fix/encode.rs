@@ -10,7 +10,7 @@ use crate::{Error, Result};
 
 use super::picture::VideoPlan;
 use super::publish::TOO_LARGE;
-use super::sound::AudioPlan;
+use super::sound::{AudioPlan, conform_filter};
 use super::sound_codec::{carried_codec, codec_args};
 
 #[allow(clippy::too_many_arguments)]
@@ -89,9 +89,8 @@ pub(super) fn encode(
             }
             let n = a.audio_index;
             if let Some(ratio) = conform {
-                let rate = (f64::from(a.sample_rate) * ratio).round();
                 cmd.arg(format!("-filter:a:{n}"))
-                    .arg(format!("asetrate={rate:.0},aresample={}", a.sample_rate));
+                    .arg(conform_filter(a, ratio));
             }
             if let Some(codec) = carried_codec(a, mp4, conform.is_some()) {
                 codec_args(&mut cmd, n, codec, a.channels);
@@ -176,20 +175,15 @@ pub(super) fn encode(
     if said.contains("File too large") {
         return Err(Error::Fix(TOO_LARGE.into()));
     }
-    if !status.success() {
-        return Err(Error::ToolFailed {
-            tool: "ffmpeg",
-            status: status.to_string(),
-            stderr: said,
-        });
-    }
     // ffmpeg exits happily after reading a file cut short under it. one the
     // check already found incomplete is read as far as it goes, as before
+    let partial = said.contains("partial file");
+    tools::succeeded("ffmpeg", status, said)?;
     let known = report
         .picture
         .as_ref()
         .is_some_and(|p| p.damage.partial_file);
-    if said.contains("partial file") && !known {
+    if partial && !known {
         return Err(Error::Fix(
             "the original couldn't be read to the end while the copy was made. Check it's still all there and try again".into(),
         ));
