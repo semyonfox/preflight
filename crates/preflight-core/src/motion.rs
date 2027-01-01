@@ -75,7 +75,7 @@ impl MotionAnalyser {
 
     pub fn finish(self) -> MotionStats {
         let n = self.steps.len();
-        let typical = typical_steps(&self.steps);
+        let typical = median_steps(&self.steps, |_| true);
         let step = |i: usize| f64::from(self.steps[i]);
 
         let mut stray = Vec::new();
@@ -109,7 +109,7 @@ impl MotionAnalyser {
             .into_iter()
             .filter(|r| !in_strobe(r.start))
             .collect();
-        let motion = motion_steps(&self.steps);
+        let motion = median_steps(&self.steps, |s| f64::from(s) > REPEAT_ABS);
         let mut moving = 0u64;
         let mut repeats: Vec<usize> = Vec::new();
         for (i, &typ) in motion.iter().enumerate().skip(1) {
@@ -186,52 +186,26 @@ fn short_black(times: &[f32], luma: &[f32], steps: &[f32]) -> Vec<TimeRange> {
 }
 
 /// median step over WINDOW frames either side of each frame, leaving the
-/// frame itself out so a cut doesn't raise its own bar
-fn typical_steps(steps: &[f32]) -> Vec<f64> {
+/// frame itself out so a cut doesn't raise its own bar. only steps `counts`
+/// takes are in it, and it's 0 when they're under a quarter of the window
+fn median_steps(steps: &[f32], counts: impl Fn(f32) -> bool) -> Vec<f64> {
     let n = steps.len();
-    let mut out = Vec::with_capacity(n);
     let mut window: Vec<f32> = Vec::with_capacity(2 * WINDOW);
-    for i in 0..n {
-        window.clear();
-        let lo = i.saturating_sub(WINDOW).max(1);
-        let hi = (i + WINDOW + 1).min(n);
-        window.extend((lo..hi).filter(|&j| j != i).map(|j| steps[j]));
-        if window.is_empty() {
-            out.push(0.0);
-            continue;
-        }
-        let mid = window.len() / 2;
-        let (_, m, _) = window.select_nth_unstable_by(mid, f32::total_cmp);
-        out.push(f64::from(*m));
-    }
-    out
-}
-
-/// require at least a quarter of the neighbouring frames to move before calling a stretch moving
-fn motion_steps(steps: &[f32]) -> Vec<f64> {
-    let n = steps.len();
-    let mut out = Vec::with_capacity(n);
-    let mut window: Vec<f32> = Vec::with_capacity(2 * WINDOW);
-    for i in 0..n {
-        let lo = i.saturating_sub(WINDOW).max(1);
-        let hi = (i + WINDOW + 1).min(n);
-        let all = (lo..hi).filter(|&j| j != i).count();
-        window.clear();
-        window.extend(
-            (lo..hi)
+    (0..n)
+        .map(|i| {
+            let near = (i.saturating_sub(WINDOW).max(1)..(i + WINDOW + 1).min(n))
                 .filter(|&j| j != i)
-                .map(|j| steps[j])
-                .filter(|&s| f64::from(s) > REPEAT_ABS),
-        );
-        if window.is_empty() || window.len() * 4 < all {
-            out.push(0.0);
-            continue;
-        }
-        let mid = window.len() / 2;
-        let (_, m, _) = window.select_nth_unstable_by(mid, f32::total_cmp);
-        out.push(f64::from(*m));
-    }
-    out
+                .map(|j| steps[j]);
+            let all = near.clone().count();
+            window.clear();
+            window.extend(near.filter(|&s| counts(s)));
+            if window.is_empty() || window.len() * 4 < all {
+                return 0.0;
+            }
+            let mid = window.len() / 2;
+            f64::from(*window.select_nth_unstable_by(mid, f32::total_cmp).1)
+        })
+        .collect()
 }
 
 fn common_gap(at: &[usize]) -> Option<u32> {

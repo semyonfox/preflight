@@ -1,3 +1,5 @@
+pub(super) use crate::preset::or_list;
+
 use crate::layout::{self, ChannelRole};
 use crate::types::{FrameRate, Seconds, TimeRange, timecode};
 
@@ -13,15 +15,6 @@ pub(super) fn round1(x: f64) -> f64 {
 
 pub(super) fn listed(list: &[String], value: &str) -> bool {
     list.iter().any(|v| v.eq_ignore_ascii_case(value))
-}
-
-pub(super) fn or_list<T: ToString>(items: &[T]) -> String {
-    let items: Vec<String> = items.iter().map(T::to_string).collect();
-    match items.as_slice() {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
-    }
 }
 
 pub(super) fn fmt_khz(hz: u32) -> String {
@@ -60,25 +53,24 @@ pub(super) fn list_ranges(ranges: &[TimeRange], fps: Option<FrameRate>) -> Strin
     list_first(ranges, |r| fmt_range(r, fps))
 }
 
-pub(super) fn channel_label(roles: &[ChannelRole], channel: usize) -> String {
-    match roles.get(channel) {
-        Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
-        Some(role) => layout::role_name(*role).to_string(),
+/// `show` puts the role's name in a phrase. a channel with no role is "channel 3"
+fn channel_name(roles: &[ChannelRole], at: usize, show: impl Fn(&str) -> String) -> String {
+    match roles.get(at) {
+        Some(ChannelRole::Other) | None => format!("channel {}", at + 1),
+        Some(role) => show(layout::role_name(*role)),
     }
+}
+
+pub(super) fn channel_label(roles: &[ChannelRole], channel: usize) -> String {
+    channel_name(roles, channel, str::to_string)
 }
 
 pub(super) fn channel_noun(roles: &[ChannelRole], channel: usize) -> String {
-    match roles.get(channel) {
-        Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
-        Some(role) => format!("{} channel", layout::role_name(*role)),
-    }
+    channel_name(roles, channel, |role| format!("{role} channel"))
 }
 
 pub(super) fn channel_phrase(roles: &[ChannelRole], channel: usize) -> String {
-    match roles.get(channel) {
-        Some(ChannelRole::Other) | None => format!("channel {}", channel + 1),
-        Some(role) => format!("the {} channel", layout::role_name(*role)),
-    }
+    channel_name(roles, channel, |role| format!("the {role} channel"))
 }
 
 pub(super) fn capitalise(s: &str) -> String {

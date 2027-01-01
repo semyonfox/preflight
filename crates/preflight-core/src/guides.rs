@@ -8,8 +8,6 @@ use crate::types::CheckId;
 
 pub type Guide = BTreeMap<String, Vec<String>>;
 
-pub const EDITORS: [&str; 5] = ["resolve", "premiere", "finalcut", "capcut", "other"];
-
 pub const EDITOR_NAMES: [(&str, &str); 5] = [
     ("resolve", "DaVinci Resolve"),
     ("premiere", "Premiere Pro"),
@@ -33,13 +31,6 @@ pub fn guide(check: CheckId) -> Option<&'static Guide> {
     all().get(&check)
 }
 
-pub fn steps(check: CheckId, editor: &str) -> &'static [String] {
-    guide(check)
-        .and_then(|g| g.get(editor).or_else(|| g.get("other")))
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,7 +42,7 @@ mod tests {
         for (check, guide) in &parsed {
             for (editor, steps) in guide {
                 assert!(
-                    EDITORS.contains(&editor.as_str()),
+                    EDITOR_NAMES.iter().any(|(id, _)| id == editor),
                     "{check:?} has unknown editor {editor}"
                 );
                 assert!(!steps.is_empty(), "{check:?}/{editor} is empty");
@@ -82,18 +73,9 @@ mod tests {
                 continue;
             }
             let g = guide(check).unwrap_or_else(|| panic!("no guide for {check:?}"));
-            for e in EDITORS {
+            for (e, _) in EDITOR_NAMES {
                 assert!(g.contains_key(e), "{check:?} has no {e} steps");
             }
         }
-    }
-
-    #[test]
-    fn unknown_editor_falls_back_to_other() {
-        assert_eq!(
-            steps(CheckId::Loudness, "vegas"),
-            steps(CheckId::Loudness, "other")
-        );
-        assert!(!steps(CheckId::Loudness, "resolve").is_empty());
     }
 }

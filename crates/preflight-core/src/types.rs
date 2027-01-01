@@ -84,6 +84,15 @@ impl FileFacts {
     pub(crate) fn audio_track(&self, audio_index: usize) -> Option<&AudioFacts> {
         self.audio.iter().find(|s| s.audio_index == audio_index)
     }
+
+    /// when the earliest stream starts, which ffmpeg moves to zero
+    pub(crate) fn first_start(&self) -> Option<Seconds> {
+        let video = self.video.iter().filter_map(|v| v.start_time);
+        let first = video
+            .chain(self.audio.iter().filter_map(|a| a.start_time))
+            .fold(f64::INFINITY, f64::min);
+        first.is_finite().then_some(first)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

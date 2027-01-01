@@ -159,7 +159,7 @@
     597.6: "00:09:57:15",
   };
 
-  // like fix::options_for: a fix is offered when its finding is there, and
+  // like fix::options: a fix is offered when its finding is there, and
   // covers only the warnings and failures it takes care of
   function offered(list, output) {
     const out = [];

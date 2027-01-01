@@ -3,6 +3,9 @@ use serde::Serialize;
 use crate::layout::{self, ChannelRole};
 use crate::types::TimeRange;
 
+use super::biquad::Biquad;
+use super::{db_to_power, to_db};
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ChannelStats {
     pub channel: usize,
@@ -242,7 +245,7 @@ impl ChannelAnalyser {
                 self.mono_sum_sq += (l + r) * (l + r);
             }
             if let Some(i) = self.lfe {
-                let y = self.lfe_filter.process(f64::from(frame[i]));
+                let y = self.lfe_filter.run(f64::from(frame[i]));
                 self.lfe_hp_sq += y * y;
             }
             self.frames_total += 1;
@@ -299,7 +302,7 @@ impl ChannelAnalyser {
                 } else {
                     f64::NEG_INFINITY
                 },
-                peak_dbfs: amplitude_to_db(f64::from(self.peak[c])),
+                peak_dbfs: to_db(f64::from(self.peak[c])),
                 active_ratio: self.active_ratio(c),
             })
             .collect();
@@ -332,10 +335,14 @@ impl ChannelAnalyser {
         }
     }
 
+    /// windows a run may skip and still be one stretch
+    fn max_gap(&self) -> usize {
+        let window_seconds = self.window_frames as f64 / f64::from(self.sample_rate.max(1));
+        (ONE_SIDED_GAP_SECONDS / window_seconds).round() as usize
+    }
+
     fn out_of_phase(&self) -> Vec<PhaseRange> {
-        let rate = f64::from(self.sample_rate.max(1));
-        let window_seconds = self.window_frames as f64 / rate;
-        let max_gap = (ONE_SIDED_GAP_SECONDS / window_seconds).round() as usize;
+        let max_gap = self.max_gap();
         // (first, last cancelling window, their correlations summed, count)
         let mut runs: Vec<(usize, usize, f64, usize)> = Vec::new();
         let mut run: Option<(usize, usize, f64, usize)> = None;
@@ -406,9 +413,7 @@ impl ChannelAnalyser {
     }
 
     fn silent_ranges(&self, skip: &[usize]) -> Vec<SilentRange> {
-        let rate = f64::from(self.sample_rate.max(1));
-        let window_seconds = self.window_frames as f64 / rate;
-        let max_gap = (ONE_SIDED_GAP_SECONDS / window_seconds).round() as usize;
+        let max_gap = self.max_gap();
         let mut out = Vec::new();
         for c in (0..self.channels).filter(|c| !skip.contains(c)) {
             let partner = self
@@ -482,9 +487,7 @@ impl ChannelAnalyser {
         let Some((li, ri)) = self.pair else {
             return Vec::new();
         };
-        let rate = f64::from(self.sample_rate.max(1));
-        let window_seconds = self.window_frames as f64 / rate;
-        let max_gap = (ONE_SIDED_GAP_SECONDS / window_seconds).round() as usize;
+        let max_gap = self.max_gap();
 
         // (quiet channel, first, last leaning window, leaning windows)
         let mut runs: Vec<(usize, usize, usize, usize)> = Vec::new();
@@ -533,9 +536,7 @@ impl ChannelAnalyser {
         } else {
             0.0
         };
-        let kind = if self.corr_windows == 0 {
-            StereoKind::Stereo
-        } else if correlation >= DUAL_MONO_CORRELATION {
+        let kind = if correlation >= DUAL_MONO_CORRELATION {
             StereoKind::DualMono
         } else if correlation <= PHASE_INVERTED_CORRELATION {
             StereoKind::PhaseInverted
@@ -607,10 +608,6 @@ impl ChannelAnalyser {
     }
 }
 
-fn db_to_power(db: f64) -> f64 {
-    10f64.powf(db / 10.0)
-}
-
 fn power_to_db(power: f64) -> f64 {
     if power > 0.0 {
         10.0 * power.log10()
@@ -619,57 +616,8 @@ fn power_to_db(power: f64) -> f64 {
     }
 }
 
-fn amplitude_to_db(amplitude: f64) -> f64 {
-    if amplitude > 0.0 {
-        20.0 * amplitude.log10()
-    } else {
-        f64::NEG_INFINITY
-    }
-}
-
 fn floored_db(power: f64) -> f64 {
     power_to_db(power).max(DIFF_FLOOR_DBFS)
-}
-
-/// RBJ cookbook biquad, transposed direct form II
-#[derive(Debug, Clone, Copy)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad {
-    /// 2nd-order Butterworth (Q = 1/√2) high-pass
-    fn highpass(cutoff_hz: f64, sample_rate: f64) -> Self {
-        let rate = sample_rate.max(1.0);
-        // keep the cutoff under nyquist so silly rates don't produce nan
-        let f0 = cutoff_hz.min(rate * 0.45);
-        let w0 = std::f64::consts::TAU * f0 / rate;
-        let (sin, cos) = w0.sin_cos();
-        let alpha = sin / (2.0 * std::f64::consts::FRAC_1_SQRT_2);
-        let a0 = 1.0 + alpha;
-        Self {
-            b0: (1.0 + cos) / 2.0 / a0,
-            b1: -(1.0 + cos) / a0,
-            b2: (1.0 + cos) / 2.0 / a0,
-            a1: -2.0 * cos / a0,
-            a2: (1.0 - alpha) / a0,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    fn process(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = self.b1 * x - self.a1 * y + self.z2;
-        self.z2 = self.b2 * x - self.a2 * y;
-        y
-    }
 }
 
 #[cfg(test)]

@@ -246,7 +246,7 @@ fn run(command: Command) -> Result<u8> {
                 ..Options::new(&preset)
             };
             let report = check(&tools, &file, &opts)?;
-            let offered = fix::options_for(&report, &preset, &output);
+            let offered = fix::options(&report, &preset, &output);
             let chosen = choose(&offered, &only)?;
             for o in &offered {
                 let mark = if chosen.contains(&o.id) { "x" } else { " " };
@@ -273,8 +273,8 @@ fn run(command: Command) -> Result<u8> {
             if list || chosen.is_empty() {
                 return Ok(exit_code(report.verdict));
             }
-            let dest = fix::output_path_for(&file, &report, &preset, &output);
-            let fixed = fix::apply_with(
+            let dest = fix::output_path(&file, &report, &preset, &output);
+            let fixed = fix::apply(
                 &tools,
                 &report,
                 &preset,
@@ -321,7 +321,7 @@ fn run(command: Command) -> Result<u8> {
                 return Ok(exit_code(report.verdict));
             }
             let dest = fix::convert_path(&file, &output);
-            let copy = fix::apply_with(
+            let copy = fix::apply(
                 &tools,
                 &report,
                 &preset,
@@ -459,8 +459,8 @@ fn named<T: serde::de::DeserializeOwned>(value: &str, flag: &str) -> Result<T> {
 fn print_estimate(
     out: &mut impl Write,
     tools: &Tools,
-    report: &preflight_core::report::Report,
-    preset: &preflight_core::preset::Preset,
+    report: &Report,
+    preset: &Preset,
     ids: &[FixId],
     output: &Output,
 ) -> Result<()> {

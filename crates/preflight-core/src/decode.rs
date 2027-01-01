@@ -1,24 +1,11 @@
 use std::sync::mpsc::Receiver;
 
-use crate::Result;
-
-pub trait FrameSource {
-    fn channels(&self) -> usize;
-    fn sample_rate(&self) -> u32;
-    /// fills `buf` (a multiple of channels long) with whole frames and
-    /// returns how many; 0 at the end
-    fn read_frames(&mut self, buf: &mut [f32]) -> Result<usize>;
-    /// a source that failed part way says so here, so a cut-short decode
-    /// never looks like a short film
-    fn finish(self) -> Result<()>;
-}
-
 /// little-endian f32 bytes arriving in chunks of any size; a frame split
 /// across two chunks is put back together. the sender hanging up is the end
 pub struct Chunks {
     rx: Receiver<Vec<u8>>,
-    channels: usize,
-    sample_rate: u32,
+    pub(crate) channels: usize,
+    pub(crate) sample_rate: u32,
     pending: Vec<u8>,
     at: usize,
 }
@@ -33,18 +20,10 @@ impl Chunks {
             at: 0,
         }
     }
-}
 
-impl FrameSource for Chunks {
-    fn channels(&self) -> usize {
-        self.channels
-    }
-
-    fn sample_rate(&self) -> u32 {
-        self.sample_rate
-    }
-
-    fn read_frames(&mut self, buf: &mut [f32]) -> Result<usize> {
+    /// fills `buf` (a multiple of channels long) with whole frames and
+    /// returns how many; 0 at the end
+    pub fn read_frames(&mut self, buf: &mut [f32]) -> usize {
         let frame_bytes = self.channels * 4;
         let want = buf.len() / self.channels;
         let mut frames = 0;
@@ -65,12 +44,7 @@ impl FrameSource for Chunks {
             self.at += take * frame_bytes;
             frames += take;
         }
-        Ok(frames)
-    }
-
-    fn finish(self) -> Result<()> {
-        // the pass that fed us checks ffmpeg's exit itself
-        Ok(())
+        frames
     }
 }
 
@@ -91,7 +65,7 @@ mod tests {
         let mut buf = [0f32; 4];
         let mut got = Vec::new();
         loop {
-            let n = c.read_frames(&mut buf).unwrap();
+            let n = c.read_frames(&mut buf);
             if n == 0 {
                 break;
             }

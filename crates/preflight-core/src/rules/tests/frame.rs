@@ -86,7 +86,7 @@ fn non_square_pixels_warn() {
     v.width = 1440;
     v.sample_aspect_ratio = Some("4:3".into());
     let f = run_video(v, &master());
-    let p = checks(&f, CheckId::PixelAspect);
+    let p = of(&f, CheckId::PixelAspect);
     assert_eq!(p.len(), 1);
     assert!(
         p[0].detail.contains("1440×1080") && p[0].detail.contains("16:9"),
@@ -95,7 +95,7 @@ fn non_square_pixels_warn() {
     );
     let mut v = video("prores", 25, 1);
     v.sample_aspect_ratio = Some("0:1".into());
-    assert!(checks(&run_video(v, &master()), CheckId::PixelAspect).is_empty());
+    assert!(of(&run_video(v, &master()), CheckId::PixelAspect).is_empty());
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn hidden_interlacing_warns_only_when_labelled_progressive() {
         undetermined: 50,
     });
     let f = evaluate(&file, &master(), None, Some(&p));
-    let c = checks(&f, CheckId::Combing);
+    let c = of(&f, CheckId::Combing);
     assert_eq!(c.len(), 1);
     assert!(c[0].detail.contains("90%"), "{}", c[0].detail);
     p.interlace = Some(crate::picture::FieldStats {
@@ -119,7 +119,7 @@ fn hidden_interlacing_warns_only_when_labelled_progressive() {
         undetermined: 50,
     });
     assert!(
-        checks(
+        of(
             &evaluate(&file, &master(), None, Some(&p)),
             CheckId::Combing
         )
@@ -134,8 +134,8 @@ fn hidden_interlacing_warns_only_when_labelled_progressive() {
         undetermined: 50,
     });
     let f = evaluate(&facts(Some(v), vec![]), &master(), None, Some(&p));
-    assert!(checks(&f, CheckId::Combing).is_empty());
-    assert_eq!(checks(&f, CheckId::Interlaced).len(), 1);
+    assert!(of(&f, CheckId::Combing).is_empty());
+    assert_eq!(of(&f, CheckId::Interlaced).len(), 1);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn variable_frame_rate_needs_a_real_spread() {
         let mut p = picture(vec![], vec![]);
         p.vfr_ratio = Some(ratio);
         p.vfr_spread = spread;
-        checks(
+        of(
             &evaluate(&file, &screener(), None, Some(&p)),
             CheckId::VariableFrameRate,
         )
@@ -163,7 +163,7 @@ fn variable_frame_rate_needs_a_real_spread() {
     let mut p = picture(vec![], vec![]);
     p.vfr_ratio = Some(0.3);
     let f = evaluate(&facts(Some(v), vec![]), &screener(), None, Some(&p));
-    assert_eq!(checks(&f, CheckId::VariableFrameRate).len(), 1);
+    assert_eq!(of(&f, CheckId::VariableFrameRate).len(), 1);
 }
 
 #[test]
@@ -171,14 +171,14 @@ fn full_width_scope_is_a_note_not_a_failure() {
     let mut v = video("prores", 24, 1);
     v.height = 818;
     let f = run_video(v, &master());
-    let r = checks(&f, CheckId::Resolution);
+    let r = of(&f, CheckId::Resolution);
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].severity, Severity::Info);
     let mut v = video("prores", 24, 1);
     v.width = 1280;
     v.height = 720;
     assert_eq!(
-        checks(&run_video(v, &master()), CheckId::Resolution)[0].severity,
+        of(&run_video(v, &master()), CheckId::Resolution)[0].severity,
         Severity::Fail
     );
 }
@@ -187,7 +187,7 @@ fn full_width_scope_is_a_note_not_a_failure() {
 fn nearly_square_pixels_are_square() {
     let mut v = video("prores", 25, 1);
     v.sample_aspect_ratio = Some("1636:1635".into());
-    assert!(checks(&run_video(v, &master()), CheckId::PixelAspect).is_empty());
+    assert!(of(&run_video(v, &master()), CheckId::PixelAspect).is_empty());
 }
 
 #[test]

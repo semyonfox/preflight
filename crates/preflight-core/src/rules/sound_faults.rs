@@ -23,20 +23,22 @@ const DROP_TO_SILENCE_DB: f64 = 100.0;
 /// slack for durations that are a whole number of analysis blocks
 const EPSILON: Seconds = 1e-6;
 
-fn worst_region<'a>(regions: &[&'a ClipRegion]) -> Option<&'a ClipRegion> {
-    regions
+/// the first of the worst, when several tie
+fn worst<'a, T>(items: &[&'a T], key: impl Fn(&T) -> f64) -> Option<&'a T> {
+    items
         .iter()
         .copied()
-        .reduce(|best, r| if r.samples > best.samples { r } else { best })
+        .reduce(|best, x| if key(x) > key(best) { x } else { best })
 }
 
 pub(super) fn clipping(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<Finding>) {
     let regions = &a.clipping.regions;
+    let samples = |r: &ClipRegion| f64::from(r.samples);
     let full: Vec<&ClipRegion> = regions
         .iter()
         .filter(|r| r.kind == ClipKind::FullScale)
         .collect();
-    if let Some(worst) = worst_region(&full) {
+    if let Some(worst) = worst(&full, samples) {
         // clipped_samples also counts flat tops, so the full-scale share is
         // summed from the regions
         let samples: u64 = full.iter().map(|r| u64::from(r.samples)).sum();
@@ -73,7 +75,7 @@ pub(super) fn clipping(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<
         .iter()
         .filter(|r| r.kind == ClipKind::FlatTop)
         .collect();
-    if let Some(worst) = worst_region(&flat) {
+    if let Some(worst) = worst(&flat, samples) {
         out.push(finding(
             CheckId::Clipping,
             Severity::Warn,
@@ -95,13 +97,6 @@ pub(super) fn clipping(a: &AudioAnalysis, fps: Option<FrameRate>, out: &mut Vec<
             flat.iter().map(|r| r.range).collect(),
         ));
     }
-}
-
-fn worst_event<'a>(events: &[&'a Dropout], key: fn(&Dropout) -> f64) -> Option<&'a Dropout> {
-    events
-        .iter()
-        .copied()
-        .reduce(|best, e| if key(e) > key(best) { e } else { best })
 }
 
 pub(super) fn dropouts(
@@ -145,7 +140,7 @@ pub(super) fn dropouts(
     let longest = |e: &Dropout| e.range.duration();
     let ranges = |events: &[&Dropout]| events.iter().map(|e| e.range).collect::<Vec<_>>();
 
-    if let Some(worst) = worst_event(&gaps, longest) {
+    if let Some(worst) = worst(&gaps, longest) {
         out.push(finding(
             CheckId::Dropouts,
             Severity::Warn,
@@ -174,7 +169,7 @@ pub(super) fn dropouts(
             ranges(&gaps),
         ));
     }
-    if let Some(worst) = worst_event(&long, longest) {
+    if let Some(worst) = worst(&long, longest) {
         out.push(finding(
             CheckId::Dropouts,
             Severity::Info,
@@ -200,7 +195,7 @@ pub(super) fn dropouts(
             ranges(&long),
         ));
     }
-    if let Some(worst) = worst_event(&drops, |e| e.depth_db) {
+    if let Some(worst) = worst(&drops, |e| e.depth_db) {
         let depth = if worst.depth_db.is_finite() && worst.depth_db < DROP_TO_SILENCE_DB {
             format!("by {:.0} dB", worst.depth_db)
         } else {

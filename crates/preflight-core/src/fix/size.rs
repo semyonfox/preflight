@@ -9,7 +9,7 @@ use crate::types::AudioFacts;
 use crate::{Result, estimate};
 
 use super::names::{container, copy_path};
-use super::output::{Output, Quality, VideoFormat, picture_format};
+use super::output::{Output, VideoFormat, picture_format};
 use super::picture::video_plan;
 use super::run::picture_job;
 use super::sound::target_rate;
@@ -35,12 +35,7 @@ pub fn estimated_size(
         Some(v) if ids.iter().any(|i| i.reencodes_video()) => {
             let format = picture_format(ids, preset, mp4, output);
             let bpp = format.bits_per_pixel().unwrap_or_else(|| {
-                let i = match output.quality {
-                    Quality::Best => 0,
-                    Quality::High => 1,
-                    Quality::Smaller => 2,
-                };
-                let h264 = H264_BITS_PER_PIXEL[i];
+                let h264 = H264_BITS_PER_PIXEL[output.quality as usize];
                 if format == VideoFormat::Hevc {
                     h264 / 2.0
                 } else {
@@ -99,32 +94,32 @@ fn sound_bytes(
     let f = &report.file;
     let checked = checked_stream(report).or(f.audio.first());
     let conform = conform_ratio(ids, report, preset).is_some();
-    let mut sound = 0.0;
-    for a in &f.audio {
+    let written = |a: &AudioFacts| {
         let is_checked = checked.is_some_and(|c| c.audio_index == a.audio_index);
-        if !is_checked || !ids.iter().any(|i| i.touches_audio()) {
-            sound += match carried_codec(a, mp4, conform) {
-                Some("aac") => aac_rate(a.channels) as f64 * seconds / 8.0,
-                Some(_) => f64::from(a.sample_rate) * 24.0 * f64::from(a.channels) * seconds / 8.0,
-                None => audio_bytes(a, seconds),
-            };
-            continue;
-        }
-        let out_channels = channels_after(ids, a);
-        let channels = f64::from(out_channels);
-        let rate = if ids.contains(&FixId::SampleRate) {
-            f64::from(target_rate(preset))
+        let (codec, rate, channels) = if is_checked && ids.iter().any(|i| i.touches_audio()) {
+            let resampled = ids.contains(&FixId::SampleRate);
+            (
+                Some(audio_codec(ids, a, mp4, output)),
+                if resampled {
+                    target_rate(preset)
+                } else {
+                    a.sample_rate
+                },
+                channels_after(ids, a),
+            )
         } else {
-            f64::from(a.sample_rate)
+            (carried_codec(a, mp4, conform), a.sample_rate, a.channels)
         };
-        sound += match audio_codec(ids, a, mp4, output) {
-            "aac" => aac_rate(out_channels) as f64,
-            "pcm_s32le" | "pcm_f32le" => rate * 32.0 * channels,
-            _ => rate * 24.0 * channels,
-        } * seconds
-            / 8.0;
-    }
-    sound
+        let pcm = |bits: f64| f64::from(rate) * bits * f64::from(channels);
+        let bits = match codec {
+            None => return audio_bytes(a, seconds),
+            Some("aac") => aac_rate(channels) as f64,
+            Some("pcm_s32le" | "pcm_f32le") => pcm(32.0),
+            Some(_) => pcm(24.0),
+        };
+        bits * seconds / 8.0
+    };
+    f.audio.iter().map(written).sum()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

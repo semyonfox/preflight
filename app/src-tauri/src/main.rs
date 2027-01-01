@@ -277,8 +277,8 @@ fn emitter(app: &AppHandle, attempt: u64) -> impl Fn(Progress) + Send + Sync + '
 }
 
 fn outcome(report: Report, preset: &Preset, output: &Output) -> Outcome {
-    let fixes = fix::options_for(&report, preset, output);
-    let fix_output = fix::output_path_for(&report.file.path, &report, preset, output)
+    let fixes = fix::options(&report, preset, output);
+    let fix_output = fix::output_path(&report.file.path, &report, preset, output)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -417,7 +417,7 @@ async fn fix(
             )?,
         };
         let out = fix::copy_path(&report, &preset, &fixes, &output);
-        let fixed = fix::apply_with(
+        let fixed = fix::apply(
             &tools, &report, &preset, &fixes, &out, &output, &progress, &cancel,
         )?;
         // apply moves to a fresh name if `out` got taken meanwhile

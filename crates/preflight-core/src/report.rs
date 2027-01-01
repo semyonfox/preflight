@@ -327,16 +327,10 @@ impl Report {
         if let Some(a) = &self.audio {
             let l = &a.loudness;
             let mut rows = vec![
-                ("Integrated".to_string(), opt_f1(l.integrated_lufs, "LUFS")),
-                ("Loudness range".to_string(), opt_f1(l.range_lu, "LU")),
-                (
-                    "True peak".to_string(),
-                    format!("{} dBTP", f1(l.true_peak_dbtp)),
-                ),
-                (
-                    "Sample peak".to_string(),
-                    format!("{} dBFS", f1(l.sample_peak_dbfs)),
-                ),
+                ("Integrated", opt_f1(l.integrated_lufs, "LUFS")),
+                ("Loudness range", opt_f1(l.range_lu, "LU")),
+                ("True peak", format!("{} dBTP", f1(l.true_peak_dbtp))),
+                ("Sample peak", format!("{} dBFS", f1(l.sample_peak_dbfs))),
             ];
             if let Some(s) = &a.channels.stereo {
                 let kind = match s.kind {
@@ -346,20 +340,14 @@ impl Report {
                 };
                 rows.extend([
                     (
-                        "Stereo".to_string(),
+                        "Stereo",
                         format!(
                             "{kind}, correlation {}",
                             minus(&format!("{:.2}", s.correlation))
                         ),
                     ),
-                    (
-                        "Balance (L − R)".to_string(),
-                        format!("{} dB", f1(s.balance_db)),
-                    ),
-                    (
-                        "Mono sum loss".to_string(),
-                        format!("{} dB", f1(s.mono_sum_loss_db)),
-                    ),
+                    ("Balance (L − R)", format!("{} dB", f1(s.balance_db))),
+                    ("Mono sum loss", format!("{} dB", f1(s.mono_sum_loss_db))),
                 ]);
             }
             if let Some(s) = &a.channels.surround {
@@ -374,9 +362,9 @@ impl Report {
                     None => "no surrounds".to_string(),
                 };
                 rows.extend([
-                    ("Centre active".to_string(), pct(s.center_active_ratio)),
-                    ("LFE above 120 Hz".to_string(), lfe),
-                    ("Surround vs front".to_string(), surround),
+                    ("Centre active", pct(s.center_active_ratio)),
+                    ("LFE above 120 Hz", lfe),
+                    ("Surround vs front", surround),
                 ]);
             }
             h.push_str("<table>\n");

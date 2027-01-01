@@ -1,5 +1,5 @@
-use crate::audio::AudioAnalysis;
 use crate::audio::channels::StereoKind;
+use crate::audio::{AudioAnalysis, db_to_power};
 use crate::preset::Preset;
 use crate::report::Report;
 use crate::rules;
@@ -34,10 +34,6 @@ fn loudness_rise(a: &AudioAnalysis, channel: usize, gain_db: f64) -> f64 {
     } else {
         0.0
     }
-}
-
-fn db_to_power(db: f64) -> f64 {
-    10f64.powf(db / 10.0)
 }
 
 pub(super) fn sound_options(

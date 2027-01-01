@@ -20,6 +20,7 @@ use crate::{Error, Result};
 const SOUND_QUEUE: usize = 256;
 const ERROR_TAIL: usize = 20;
 
+#[derive(Clone, Copy)]
 pub struct Sound<'a> {
     pub stream: &'a AudioFacts,
     pub roles: &'a [ChannelRole],
@@ -63,12 +64,7 @@ pub fn film(
     }
     cmd.arg("-i").arg(tools::media_path(path));
     if picture {
-        for graph in picture::graphs() {
-            cmd.arg("-filter_complex").arg(graph);
-        }
-        cmd.args(["-map", "[dout]", "-f", "null", "-"])
-            .args(["-map", "[mout]", "-f", "null", "-"])
-            .args(["-map", "[lout]"]);
+        picture::add_graphs(&mut cmd);
     }
     if let Some(s) = &sound {
         cmd.arg("-map").arg(format!("0:a:{}", s.stream.audio_index));
@@ -189,14 +185,9 @@ pub fn film(
         other => other,
     };
     let (kept, frames) = log;
-    if !status.success() {
-        let tail: Vec<&str> = kept.lines().rev().take(ERROR_TAIL).collect();
-        return Err(Error::ToolFailed {
-            tool: "ffmpeg",
-            status: status.to_string(),
-            stderr: tail.into_iter().rev().collect::<Vec<_>>().join("\n"),
-        });
-    }
+    let mut tail: Vec<&str> = kept.lines().rev().take(ERROR_TAIL).collect();
+    tail.reverse();
+    tools::succeeded("ffmpeg", status, tail.join("\n"))?;
     let samples = read?;
     let audio = audio.transpose()?;
     if picture {
@@ -284,16 +275,11 @@ fn each_chunk(mut r: impl Read, mut f: impl FnMut(usize, Chunk) -> bool) -> Resu
 /// Ok(false) at a clean end of stream, including one part way through
 /// (ffmpeg stopping is reported by its exit status, not here)
 fn read_exact_or_eof(r: &mut impl Read, buf: &mut [u8]) -> Result<bool> {
-    let mut got = 0;
-    while got < buf.len() {
-        match r.read(&mut buf[got..]) {
-            Ok(0) => return Ok(false),
-            Ok(n) => got += n,
-            Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            Err(e) => return Err(e.into()),
-        }
+    match r.read_exact(buf) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e.into()),
     }
-    Ok(true)
 }
 
 fn skip(r: &mut impl Read, n: usize) -> Result<()> {

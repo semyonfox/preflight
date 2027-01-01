@@ -15,7 +15,7 @@ use crate::vocab::Field;
 use crate::{Error, Result};
 
 pub use self::asks::{Ask, asks};
-pub(crate) use self::asks::{height_name, number};
+pub(crate) use self::asks::{height_name, number, or_list};
 pub use self::bundled::bundled;
 pub use self::form::{Form, Numbers};
 pub use self::own::Library;

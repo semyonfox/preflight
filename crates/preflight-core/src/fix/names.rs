@@ -8,11 +8,7 @@ use super::{FixId, checked_stream};
 
 /// where the fixed copy goes. never an existing file: " - fixed",
 /// " - fixed 2", and so on
-pub fn output_path(src: &Path, report: &Report, preset: &Preset) -> PathBuf {
-    output_path_for(src, report, preset, &Output::default())
-}
-
-pub fn output_path_for(src: &Path, report: &Report, preset: &Preset, output: &Output) -> PathBuf {
+pub fn output_path(src: &Path, report: &Report, preset: &Preset, output: &Output) -> PathBuf {
     let ext = output_ext(src, report, preset, output);
     copy_named(src, output, "fixed", ext)
 }
@@ -21,7 +17,7 @@ pub fn copy_path(report: &Report, preset: &Preset, ids: &[FixId], output: &Outpu
     if ids.contains(&FixId::Convert) {
         convert_path(&report.file.path, output)
     } else {
-        output_path_for(&report.file.path, report, preset, output)
+        output_path(&report.file.path, report, preset, output)
     }
 }
 

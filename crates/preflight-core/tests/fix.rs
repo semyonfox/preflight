@@ -113,7 +113,7 @@ fn fix_as(
     let tools = tools();
     let preset = ok(preset::load(preset_id), "loading the preset");
     let before = check_with(path, preset_id);
-    let offered: Vec<FixId> = fix::options(&before, &preset)
+    let offered: Vec<FixId> = fix::options(&before, &preset, &Output::default())
         .iter()
         .map(|o| o.id)
         .collect();
@@ -124,10 +124,10 @@ fn fix_as(
             before.to_text()
         );
     }
-    let out = fix::output_path_for(path, &before, &preset, output);
+    let out = fix::output_path(path, &before, &preset, output);
     let original = content(path);
     let after = ok(
-        fix::apply_with(
+        fix::apply(
             &tools,
             &before,
             &preset,
@@ -161,9 +161,9 @@ fn fix_as_unchecked(
     let tools = tools();
     let preset = ok(preset::load(preset_id), "loading the preset");
     let before = check_with(path, preset_id);
-    let out = fix::output_path_for(path, &before, &preset, output);
+    let out = fix::output_path(path, &before, &preset, output);
     let after = ok(
-        fix::apply_with(
+        fix::apply(
             &tools,
             &before,
             &preset,
@@ -208,7 +208,7 @@ fn too_loud_mix_comes_down_to_target_with_peaks_in_bounds() {
     if let Some(p) = before.picture.as_mut() {
         p.damage.examples.push("sentinel".into());
     }
-    let out = fix::output_path(&path, &before, &preset);
+    let out = fix::output_path(&path, &before, &preset, &Output::default());
     let after = ok(
         fix::apply(
             &tools,
@@ -216,6 +216,7 @@ fn too_loud_mix_comes_down_to_target_with_peaks_in_bounds() {
             &preset,
             &[FixId::Loudness],
             &out,
+            &Output::default(),
             &|_| {},
             &AtomicBool::new(false),
         ),
@@ -283,7 +284,7 @@ fn silent_right_channel_is_filled_from_the_left() {
     let (before, after, _) = fix_with(&path, "festival-master", &[FixId::FillRight]);
     assert!(has(&before, CheckId::SilentChannel));
     let preset = ok(preset::load("festival-master"), "preset");
-    let offer = fix::options(&before, &preset);
+    let offer = fix::options(&before, &preset, &Output::default());
     let fill = offer.iter().find(|o| o.id == FixId::FillRight);
     let covers = fill.map(|o| o.covers.clone()).unwrap_or_default();
     assert!(
@@ -339,7 +340,7 @@ fn leaning_mix_is_evened_out_at_the_same_loudness() {
     assert!((b - 8.0).abs() < 0.3 && (i + 23.0).abs() < 0.3, "{b} {i}");
     expect_finding(&before, CheckId::ChannelBalance, Severity::Fail);
     let preset = ok(preset::load("festival-master"), "preset");
-    let offer = fix::options(&before, &preset);
+    let offer = fix::options(&before, &preset, &Output::default());
     let offer = offer.iter().find(|o| o.id == FixId::Balance);
     assert!(offer.is_some_and(|o| o.recommended), "{offer:?}");
 
@@ -366,7 +367,7 @@ fn evening_out_a_hot_mix_limits_instead_of_turning_the_loud_side_down() {
     let path = workspace(&src, "lean-hot");
     let (before, after, _) = fix_with(&path, "festival-master", &[FixId::Balance]);
     let preset = ok(preset::load("festival-master"), "preset");
-    let offer = fix::options(&before, &preset);
+    let offer = fix::options(&before, &preset, &Output::default());
     let offer = offer.iter().find(|o| o.id == FixId::Balance);
     assert!(
         offer.is_some_and(|o| o.description.contains("limiter")),
@@ -416,7 +417,7 @@ fn room_tone_stretch_is_centred_and_the_rest_left_alone() {
     assert_eq!(f.ranges.len(), 1, "{:?}", f.ranges);
     assert!((f.ranges[0].start - 5.0).abs() < 0.5 && (f.ranges[0].end - 15.0).abs() < 1.5);
     let preset = ok(preset::load("festival-master"), "preset");
-    let offer = fix::options(&before, &preset);
+    let offer = fix::options(&before, &preset, &Output::default());
     let offer = offer.iter().find(|o| o.id == FixId::CentreOneSided);
     assert!(offer.is_some_and(|o| !o.recommended), "{offer:?}");
     let covers = offer.map(|o| o.covers.clone()).unwrap_or_default();
@@ -472,11 +473,11 @@ fn a_busy_quiet_side_is_left_to_the_editor() {
     );
     let preset = ok(preset::load("festival-master"), "preset");
     assert!(
-        fix::options(&before, &preset)
+        fix::options(&before, &preset, &Output::default())
             .iter()
             .all(|o| o.id != FixId::CentreOneSided && o.id != FixId::Balance),
         "{:?}",
-        fix::options(&before, &preset)
+        fix::options(&before, &preset, &Output::default())
     );
 }
 
@@ -546,7 +547,7 @@ fn cancelling_leaves_nothing_behind() {
     let tools = tools();
     let preset = ok(preset::load("festival-master"), "preset");
     let before = check_with(&path, "festival-master");
-    let out = fix::output_path(&path, &before, &preset);
+    let out = fix::output_path(&path, &before, &preset, &Output::default());
     let cancel = AtomicBool::new(true);
     let res = fix::apply(
         &tools,
@@ -554,6 +555,7 @@ fn cancelling_leaves_nothing_behind() {
         &preset,
         &[FixId::Loudness],
         &out,
+        &Output::default(),
         &|_| {},
         &cancel,
     );
@@ -746,7 +748,7 @@ fn cancel_during(stage: preflight_core::pipeline::Stage, test: &str) {
     let tools = tools();
     let preset = ok(preset::load("festival-master"), "preset");
     let before = check_with(&path, "festival-master");
-    let out = fix::output_path(&path, &before, &preset);
+    let out = fix::output_path(&path, &before, &preset, &Output::default());
     let cancel = AtomicBool::new(false);
     let seen = AtomicBool::new(false);
     let res = fix::apply(
@@ -757,6 +759,7 @@ fn cancel_during(stage: preflight_core::pipeline::Stage, test: &str) {
         // likely to be left behind
         &[FixId::Loudness, FixId::SampleRate],
         &out,
+        &Output::default(),
         &|p| {
             if p.stage == stage {
                 seen.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -902,9 +905,9 @@ fn asking_for_mp4_still_writes_prores_and_pcm_as_mov() {
     let tools = tools();
     let preset = ok(preset::load("festival-master"), "preset");
     let before = check_with(&path, "festival-master");
-    let out = fix::output_path_for(&path, &before, &preset, &mp4);
+    let out = fix::output_path(&path, &before, &preset, &mp4);
     let after = ok(
-        fix::apply_with(
+        fix::apply(
             &tools,
             &before,
             &preset,
@@ -944,14 +947,14 @@ fn a_copied_prores_picture_asked_into_mp4_lands_in_mov() {
     let tools = tools();
     let preset = ok(preset::load("festival-master"), "preset");
     let before = check_with(&path, "festival-master");
-    let out = fix::output_path_for(&path, &before, &preset, &mp4);
+    let out = fix::output_path(&path, &before, &preset, &mp4);
     assert!(
         out.extension().is_some_and(|e| e == "mp4"),
         "{}",
         out.display()
     );
     let after = ok(
-        fix::apply_with(
+        fix::apply(
             &tools,
             &before,
             &preset,
@@ -1317,7 +1320,7 @@ fn a_master_converts_to_ten_bit_hevc_in_mp4_and_says_so_first() {
         out.display()
     );
     let copy = ok(
-        fix::apply_with(
+        fix::apply(
             &tools,
             &report,
             &preset,

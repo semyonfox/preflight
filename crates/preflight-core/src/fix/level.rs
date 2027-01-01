@@ -316,13 +316,7 @@ fn measure(
     let status = child.wait()?;
     let err = drain.join().unwrap_or_default();
     result?;
-    if !status.success() {
-        return Err(Error::ToolFailed {
-            tool: "ffmpeg",
-            status: status.to_string(),
-            stderr: err.trim().to_string(),
-        });
-    }
+    tools::succeeded("ffmpeg", status, err.trim().to_string())?;
     let l = meter.map(LoudnessMeter::finish);
     Ok(Measured {
         integrated: l.as_ref().and_then(|l| l.integrated_lufs),

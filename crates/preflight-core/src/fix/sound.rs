@@ -124,14 +124,8 @@ pub(super) fn shape_audio(
         && let Some(v) = video
         && let Some(to) = conform_target(v, preset)
     {
-        // play the samples faster by the same ratio as the picture, then
-        // bring the rate back: a clean speed change, no time-stretching
         let ratio = f64::from(to) / v.frame_rate.as_f64();
-        let rate = (f64::from(stream.sample_rate) * ratio).round();
-        plan.shape.push(format!(
-            "asetrate={rate:.0},aresample={}",
-            stream.sample_rate
-        ));
+        plan.shape.push(conform_filter(stream, ratio));
     }
     if ids.contains(&FixId::SampleRate) {
         // the soxr resampler isn't in every build, swr at high precision is
@@ -148,16 +142,11 @@ pub(super) fn shape_audio(
     if let Some(((left, right), layout)) = front {
         // a sound moved from one speaker to two at -3 dB each is as loud
         // as it was, so filling a side doesn't change the loudness
-        let rewrite: Option<[(usize, String); 2]> = if ids.contains(&FixId::FillRight) {
-            Some([
-                (left, format!("{HALF_POWER:.5}*c{left}")),
-                (right, format!("{HALF_POWER:.5}*c{left}")),
-            ])
+        let from = |c: usize| [left, right].map(|side| (side, format!("{HALF_POWER:.5}*c{c}")));
+        let rewrite = if ids.contains(&FixId::FillRight) {
+            Some(from(left))
         } else if ids.contains(&FixId::FillLeft) {
-            Some([
-                (left, format!("{HALF_POWER:.5}*c{right}")),
-                (right, format!("{HALF_POWER:.5}*c{right}")),
-            ])
+            Some(from(right))
         } else if ids.contains(&FixId::FlipPolarity) {
             Some([(left, format!("c{left}")), (right, format!("-1*c{right}"))])
         } else {
@@ -192,6 +181,14 @@ pub(super) fn shape_audio(
         plan.out_layout = Some(tag);
     }
     plan
+}
+
+/// plays the samples faster by the same ratio as the picture, then brings the
+/// rate back: a clean speed change, no time-stretching
+pub(super) fn conform_filter(stream: &AudioFacts, ratio: f64) -> String {
+    let from = stream.sample_rate;
+    let rate = (f64::from(from) * ratio).round();
+    format!("asetrate={rate:.0},aresample={from}")
 }
 
 /// a pan filter that rewrites some channels and passes the rest through
