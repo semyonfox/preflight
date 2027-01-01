@@ -123,9 +123,14 @@ impl Samples {
             return;
         }
         let luma = &luma[..SAMPLE_BYTES];
-        self.levels.feed(luma, self.n as f64 / LEVELS_FPS);
+        self.levels.feed(luma, self.seconds());
         self.framing.feed(luma, LEVELS_W, LEVELS_H);
         self.n += 1;
+    }
+
+    /// how far into the film the samples have got
+    pub fn seconds(&self) -> Seconds {
+        self.n as f64 / LEVELS_FPS
     }
 }
 
@@ -246,18 +251,6 @@ fn damage_source(line: &str, sound_codec: Option<&str>) -> Option<Source> {
 fn field_after(line: &str, key: &str) -> Option<f64> {
     let (_, rest) = line.split_once(key)?;
     parse_secs(rest.split_whitespace().next()?)
-}
-
-/// `-progress` writes key=value lines; only out_time_us is used
-pub(crate) fn is_progress_line(line: &str) -> bool {
-    let Some((key, _)) = line.split_once('=') else {
-        return false;
-    };
-    !key.is_empty()
-        && !key.starts_with('[')
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 pub fn parse_log(stderr: &str) -> PictureAnalysis {
