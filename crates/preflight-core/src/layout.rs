@@ -21,103 +21,9 @@ pub enum ChannelRole {
 pub fn channel_roles(layout: Option<&str>, channels: u16) -> Vec<ChannelRole> {
     use ChannelRole::*;
     let n = usize::from(channels);
-    let named: Option<Vec<ChannelRole>> = match layout {
+    let named = match layout {
         Some("mono") => Some(vec![Mono]),
-        Some("stereo" | "downmix") => Some(vec![Left, Right]),
-        Some("2.1") => Some(vec![Left, Right, Lfe]),
-        Some("3.0") => Some(vec![Left, Right, Center]),
-        Some("3.0(back)") => Some(vec![Left, Right, Other]),
-        Some("4.0") => Some(vec![Left, Right, Center, Other]),
-        Some("quad") => Some(vec![Left, Right, LeftBack, RightBack]),
-        Some("quad(side)") => Some(vec![Left, Right, LeftSurround, RightSurround]),
-        Some("3.1") => Some(vec![Left, Right, Center, Lfe]),
-        // 5.x's back pair is its surrounds
-        Some("5.0" | "5.0(side)") => Some(vec![Left, Right, Center, LeftSurround, RightSurround]),
-        Some("4.1") => Some(vec![Left, Right, Center, Lfe, Other]),
-        Some("5.1" | "5.1(side)") => {
-            Some(vec![Left, Right, Center, Lfe, LeftSurround, RightSurround])
-        }
-        Some("6.0") => Some(vec![
-            Left,
-            Right,
-            Center,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("6.0(front)") => Some(vec![Left, Right, Other, Other, LeftSurround, RightSurround]),
-        Some("hexagonal") => Some(vec![Left, Right, Center, LeftBack, RightBack, Other]),
-        Some("6.1") => Some(vec![
-            Left,
-            Right,
-            Center,
-            Lfe,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("6.1(back)") => Some(vec![Left, Right, Center, Lfe, LeftBack, RightBack, Other]),
-        Some("6.1(front)") => Some(vec![
-            Left,
-            Right,
-            Lfe,
-            Other,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("7.0") => Some(vec![
-            Left,
-            Right,
-            Center,
-            LeftBack,
-            RightBack,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("7.0(front)") => Some(vec![
-            Left,
-            Right,
-            Center,
-            Other,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("7.1") => Some(vec![
-            Left,
-            Right,
-            Center,
-            Lfe,
-            LeftBack,
-            RightBack,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("7.1(wide)") => Some(vec![
-            Left, Right, Center, Lfe, LeftBack, RightBack, Other, Other,
-        ]),
-        Some("7.1(wide-side)") => Some(vec![
-            Left,
-            Right,
-            Center,
-            Lfe,
-            Other,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some("octagonal") => Some(vec![
-            Left,
-            Right,
-            Center,
-            LeftBack,
-            RightBack,
-            Other,
-            LeftSurround,
-            RightSurround,
-        ]),
-        Some(tag) => custom_order(tag),
+        Some(tag) => channel_order(tag).map(|order| order.split('+').map(role).collect()),
         None => None,
     };
     match named {
@@ -134,26 +40,51 @@ pub fn channel_roles(layout: Option<&str>, channels: u16) -> Vec<ChannelRole> {
     }
 }
 
-/// "6 channels (FL+FR+FC+LFE+SL+SR)", how ffprobe spells an order with no
-/// name
-fn custom_order(tag: &str) -> Option<Vec<ChannelRole>> {
+/// a layout's channels in order, by ffmpeg's names for them. one with no
+/// name of its own spells them out: "6 channels (FL+FR+FC+LFE+SL+SR)"
+fn channel_order(tag: &str) -> Option<&str> {
+    Some(match tag {
+        "stereo" | "downmix" => "FL+FR",
+        "2.1" => "FL+FR+LFE",
+        "3.0" => "FL+FR+FC",
+        "3.0(back)" => "FL+FR+BC",
+        "4.0" => "FL+FR+FC+BC",
+        "quad" => "FL+FR+BL+BR",
+        "quad(side)" => "FL+FR+SL+SR",
+        "3.1" => "FL+FR+FC+LFE",
+        // 5.x's back pair is its surrounds
+        "5.0" | "5.0(side)" => "FL+FR+FC+SL+SR",
+        "4.1" => "FL+FR+FC+LFE+BC",
+        "5.1" | "5.1(side)" => "FL+FR+FC+LFE+SL+SR",
+        "6.0" => "FL+FR+FC+BC+SL+SR",
+        "6.0(front)" => "FL+FR+FLC+FRC+SL+SR",
+        "hexagonal" => "FL+FR+FC+BL+BR+BC",
+        "6.1" => "FL+FR+FC+LFE+BC+SL+SR",
+        "6.1(back)" => "FL+FR+FC+LFE+BL+BR+BC",
+        "6.1(front)" => "FL+FR+LFE+FLC+FRC+SL+SR",
+        "7.0" => "FL+FR+FC+BL+BR+SL+SR",
+        "7.0(front)" => "FL+FR+FC+FLC+FRC+SL+SR",
+        "7.1" => "FL+FR+FC+LFE+BL+BR+SL+SR",
+        "7.1(wide)" => "FL+FR+FC+LFE+BL+BR+FLC+FRC",
+        "7.1(wide-side)" => "FL+FR+FC+LFE+FLC+FRC+SL+SR",
+        "octagonal" => "FL+FR+FC+BL+BR+BC+SL+SR",
+        _ => tag.split_once('(')?.1.strip_suffix(')')?,
+    })
+}
+
+fn role(name: &str) -> ChannelRole {
     use ChannelRole::*;
-    let inner = tag.split_once('(')?.1.strip_suffix(')')?;
-    let roles = inner
-        .split('+')
-        .map(|name| match name {
-            "FL" => Left,
-            "FR" => Right,
-            "FC" => Center,
-            "LFE" => Lfe,
-            "SL" => LeftSurround,
-            "SR" => RightSurround,
-            "BL" => LeftBack,
-            "BR" => RightBack,
-            _ => Other,
-        })
-        .collect();
-    Some(roles)
+    match name {
+        "FL" => Left,
+        "FR" => Right,
+        "FC" => Center,
+        "LFE" => Lfe,
+        "SL" => LeftSurround,
+        "SR" => RightSurround,
+        "BL" => LeftBack,
+        "BR" => RightBack,
+        _ => Other,
+    }
 }
 
 pub fn is_surround(roles: &[ChannelRole]) -> bool {
