@@ -59,36 +59,29 @@ pub fn read(text: &str) -> Reading {
     let (mut asked, mut suggested) = (BTreeSet::new(), BTreeSet::new());
     for s in segments(text) {
         let found = segment::read(&s, &mut context);
-        let mut fields: Vec<Field> = found
-            .picks
-            .iter()
-            .map(|(f, _)| match f {
-                Field::SmallestResolution | Field::LargestResolution => Field::Resolution,
-                f => *f,
-            })
-            .collect();
+        let fields = if found.recommends {
+            &mut suggested
+        } else {
+            &mut asked
+        };
         for (field, id) in found.picks {
+            fields.insert(field.primary());
             let ids = out.picks.entry(field).or_default();
             if !ids.contains(&id) {
                 ids.push(id);
             }
         }
         if !found.codecs.is_empty() {
-            fields.push(Field::VideoCodec);
+            fields.insert(Field::VideoCodec);
         }
         codecs.extend(found.codecs);
         let mut why = found.why;
         for (field, slot, value) in found.numbers.slots(&mut out.numbers) {
-            fields.push(field);
+            fields.insert(field);
             match slot {
                 Some(had) if *had != value => why = Some(Why::Differs),
                 _ => *slot = Some(value),
             }
-        }
-        if found.recommends {
-            suggested.extend(fields);
-        } else {
-            asked.extend(fields);
         }
         if let Some(why) = why {
             out.leftovers.push(Leftover {
@@ -103,7 +96,6 @@ pub fn read(text: &str) -> Reading {
         rates.sort_by(|a, b| f64::total_cmp(&rate(a), &rate(b)));
     }
     sort_codecs(codecs, &mut out.picks);
-    one_kind_of_pcm(&mut out.picks);
     out.recommended = suggested.difference(&asked).copied().collect();
     out.leftovers.sort_by_key(|l| !l.rule);
     out
@@ -132,9 +124,7 @@ impl Numbers {
 
 /// "ideally ProRes, else H.264": the ones they'd rather have, then the rest
 fn sort_codecs(found: Vec<(String, Codec)>, picks: &mut BTreeMap<Field, Vec<String>>) {
-    let best = [Codec::Preferred, Codec::Taken, Codec::Fallback]
-        .into_iter()
-        .find(|level| found.iter().any(|(_, l)| l == level));
+    let best = found.iter().map(|(_, level)| *level).min();
     let (mut main, mut also) = (Vec::new(), Vec::new());
     for (id, level) in found {
         let list = if Some(level) == best {
@@ -147,23 +137,20 @@ fn sort_codecs(found: Vec<(String, Codec)>, picks: &mut BTreeMap<Field, Vec<Stri
         }
     }
     also.retain(|id| !main.contains(id));
-    // "ProRes" in passing, on a page that names the kinds it takes
-    if main.iter().any(|id| id.starts_with("prores-")) {
-        main.retain(|id| id != "prores");
-    }
     for (field, ids) in [(Field::VideoCodec, main), (Field::AlsoAccepted, also)] {
         if !ids.is_empty() {
             picks.insert(field, ids);
         }
     }
-}
-
-/// "PCM, 24-bit" means only 24-bit
-fn one_kind_of_pcm(picks: &mut BTreeMap<Field, Vec<String>>) {
-    if let Some(ids) = picks.get_mut(&Field::AudioCodec)
-        && ids.iter().any(|i| i.starts_with("pcm-"))
-    {
-        ids.retain(|i| i != "pcm");
+    // "PCM, 24-bit" means only 24-bit, likewise "ProRes" beside a specific kind
+    for (field, family) in [(Field::AudioCodec, "pcm"), (Field::VideoCodec, "prores")] {
+        if let Some(ids) = picks.get_mut(&field)
+            && ids
+                .iter()
+                .any(|id| id.split_once('-').is_some_and(|(name, _)| name == family))
+        {
+            ids.retain(|id| id != family);
+        }
     }
 }
 
@@ -185,7 +172,11 @@ pub fn match_field(field: Field, text: &str) -> Matches {
     if typed.is_empty() {
         return Matches::default();
     }
-    let mut ranked: Vec<(u8, &str)> = vocab::choices(field)
+    let Some(info) = vocab::FIELDS.iter().find(|f| f.field == field) else {
+        return Matches::default();
+    };
+    let mut ranked: Vec<(u8, &str)> = info
+        .choices
         .iter()
         .filter_map(|c| {
             let names = [c.id, c.name].into_iter().chain(c.also.iter().copied());
@@ -203,31 +194,19 @@ pub fn match_field(field: Field, text: &str) -> Matches {
         .collect();
     ranked.sort_by_key(|(rank, _)| *rank);
 
-    let same: &[Field] = match field {
-        Field::VideoCodec | Field::AlsoAccepted => &[Field::VideoCodec, Field::AlsoAccepted],
-        Field::Resolution | Field::SmallestResolution | Field::LargestResolution => &[
-            Field::Resolution,
-            Field::SmallestResolution,
-            Field::LargestResolution,
-        ],
-        _ => &[field],
-    };
-    let label = vocab::FIELDS
-        .iter()
-        .find(|f| f.field == field)
-        .map_or("", |f| f.label);
-    let found = read(&format!("{label}: {text}"));
-    let mut ids: Vec<String> = same
-        .iter()
-        .filter_map(|f| found.picks.get(f))
-        .flatten()
-        .cloned()
-        .collect();
     // "2K" is the name of three frames, and all three count
-    let exact = ranked.iter().filter(|(rank, _)| *rank == 0);
-    let exact: Vec<String> = exact.map(|(_, id)| (*id).to_string()).collect();
-    if !exact.is_empty() {
-        ids = exact;
+    let mut ids: Vec<_> = ranked
+        .iter()
+        .take_while(|(rank, _)| *rank == 0)
+        .map(|(_, id)| (*id).to_string())
+        .collect();
+    if ids.is_empty() {
+        let found = read(&format!("{}: {text}", info.label));
+        for (other, picks) in found.picks {
+            if other.primary() == field.primary() {
+                ids.extend(picks);
+            }
+        }
     }
     Matches {
         ids,

@@ -39,6 +39,11 @@ pub struct Choice {
 }
 
 impl Choice {
+    const fn storing(mut self, values: &'static [&'static str]) -> Self {
+        self.stored = values;
+        self
+    }
+
     pub fn stores(&self) -> Vec<&'static str> {
         if self.stored.is_empty() {
             vec![self.id]
@@ -56,29 +61,24 @@ pub struct FieldInfo {
     pub choices: &'static [Choice],
 }
 
-const fn choice(
-    id: &'static str,
-    name: &'static str,
-    also: &'static [&'static str],
-    stored: &'static [&'static str],
-) -> Choice {
+const fn choice(id: &'static str, name: &'static str, also: &'static [&'static str]) -> Choice {
     Choice {
         id,
         name,
         also,
-        stored,
+        stored: &[],
     }
 }
 
 const FILE_TYPES: &[Choice] = &[
-    choice("mp4", "MP4", &[".mp4", "MPEG-4 file", "m4v"], &[]),
-    choice("mov", "QuickTime", &[".mov", "MOV", "QT"], &[]),
-    choice("mxf", "MXF", &[".mxf", "MXF OP1a"], &[]),
-    choice("mkv", "Matroska", &[".mkv", "MKV"], &[]),
-    choice("avi", "AVI", &[".avi"], &[]),
-    choice("wmv", "Windows Media", &[".wmv", "WMV"], &[]),
-    choice("flv", "Flash video", &[".flv", "FLV"], &[]),
-    choice("webm", "WebM", &[".webm"], &[]),
+    choice("mp4", "MP4", &[".mp4", "MPEG-4 file", "m4v"]),
+    choice("mov", "QuickTime", &[".mov", "MOV", "QT"]),
+    choice("mxf", "MXF", &[".mxf", "MXF OP1a"]),
+    choice("mkv", "Matroska", &[".mkv", "MKV"]),
+    choice("avi", "AVI", &[".avi"]),
+    choice("wmv", "Windows Media", &[".wmv", "WMV"]),
+    choice("flv", "Flash video", &[".flv", "FLV"]),
+    choice("webm", "WebM", &[".webm"]),
 ];
 
 const VIDEO_CODECS: &[Choice] = &[
@@ -94,14 +94,8 @@ const VIDEO_CODECS: &[Choice] = &[
             "AVC1",
             "Advanced Video Coding",
         ],
-        &[],
     ),
-    choice(
-        "hevc",
-        "H.265",
-        &["HEVC", "x265", "MPEG-H Part 2", "H265"],
-        &[],
-    ),
+    choice("hevc", "H.265", &["HEVC", "x265", "MPEG-H Part 2", "H265"]),
     choice(
         "prores-422-hq",
         "ProRes 422 HQ",
@@ -111,19 +105,16 @@ const VIDEO_CODECS: &[Choice] = &[
             "Apple ProRes 422 HQ",
             "422 HQ",
         ],
-        &[],
     ),
     choice(
         "prores-422",
         "ProRes 422",
         &["Apple ProRes 422", "ProRes 422 Standard", "ProRes SQ"],
-        &[],
     ),
     choice(
         "prores-422-lt",
         "ProRes 422 LT",
         &["ProRes LT", "Apple ProRes LT", "Apple ProRes 422 LT"],
-        &[],
     ),
     choice(
         "prores-4444",
@@ -135,14 +126,8 @@ const VIDEO_CODECS: &[Choice] = &[
             "ProRes 4444 XQ",
             "Apple ProRes 4444 XQ",
         ],
-        &[],
     ),
-    choice(
-        "prores",
-        "ProRes (any kind)",
-        &["ProRes", "Apple ProRes"],
-        &[],
-    ),
+    choice("prores", "ProRes (any kind)", &["ProRes", "Apple ProRes"]),
     choice(
         "dnxhd",
         "DNxHR or DNxHD",
@@ -156,19 +141,18 @@ const VIDEO_CODECS: &[Choice] = &[
             "DNx",
             "VC-3",
         ],
-        &[],
     ),
     choice(
         "uncompressed",
         "Uncompressed video",
         &["v210", "Uncompressed 10-bit", "Uncompressed 4:2:2"],
-        &["v210", "rawvideo", "v410", "r210"],
-    ),
-    choice("mjpeg", "Motion JPEG", &["MJPEG", "M-JPEG"], &[]),
-    choice("mpeg2video", "MPEG-2", &["MPEG2", "H.262"], &[]),
-    choice("mpeg4", "MPEG-4 Part 2", &["DivX", "Xvid"], &[]),
-    choice("av1", "AV1", &[], &[]),
-    choice("vp9", "VP9", &[], &[]),
+    )
+    .storing(&["v210", "rawvideo", "v410", "r210"]),
+    choice("mjpeg", "Motion JPEG", &["MJPEG", "M-JPEG"]),
+    choice("mpeg2video", "MPEG-2", &["MPEG2", "H.262"]),
+    choice("mpeg4", "MPEG-4 Part 2", &["DivX", "Xvid"]),
+    choice("av1", "AV1", &[]),
+    choice("vp9", "VP9", &[]),
 ];
 
 const RESOLUTIONS: &[Choice] = &[
@@ -176,51 +160,35 @@ const RESOLUTIONS: &[Choice] = &[
         "1920x1080",
         "1920 x 1080",
         &["Full HD", "1080p", "FHD", "HD 1080"],
-        &[],
     ),
     choice(
         "3840x2160",
         "3840 x 2160",
         &["4K UHD", "UHD", "2160p", "Ultra HD", "4K"],
-        &[],
     ),
-    choice("1280x720", "1280 x 720", &["720p", "HD 720"], &[]),
+    choice("1280x720", "1280 x 720", &["720p", "HD 720"]),
     choice(
         "1998x1080",
         "1998 x 1080",
         &["2K flat", "1.85 flat", "DCI 2K", "2K DCI", "2K"],
-        &[],
     ),
     choice(
         "2048x858",
         "2048 x 858",
         &["2K scope", "2.39 scope", "DCI 2K", "2K DCI", "2K"],
-        &[],
     ),
     choice(
         "2048x1080",
         "2048 x 1080",
         &["2K full", "DCI 2K", "2K DCI", "2K"],
-        &[],
     ),
-    choice(
-        "3996x2160",
-        "3996 x 2160",
-        &["4K flat", "DCI 4K", "4K DCI"],
-        &[],
-    ),
+    choice("3996x2160", "3996 x 2160", &["4K flat", "DCI 4K", "4K DCI"]),
     choice(
         "4096x1716",
         "4096 x 1716",
         &["4K scope", "DCI 4K", "4K DCI"],
-        &[],
     ),
-    choice(
-        "4096x2160",
-        "4096 x 2160",
-        &["4K full", "DCI 4K", "4K DCI"],
-        &[],
-    ),
+    choice("4096x2160", "4096 x 2160", &["4K full", "DCI 4K", "4K DCI"]),
 ];
 
 const FRAME_RATES: &[Choice] = &[
@@ -228,49 +196,42 @@ const FRAME_RATES: &[Choice] = &[
         "23.976",
         "23.976 fps",
         &["23.98", "23.976p", "23.98p", "24000/1001"],
-        &[],
     ),
-    choice("24", "24 fps", &["24p", "24 progressive"], &[]),
-    choice("25", "25 fps", &["25p", "25 progressive", "PAL"], &[]),
-    choice("29.97", "29.97 fps", &["29.97p", "NTSC", "30000/1001"], &[]),
-    choice("30", "30 fps", &["30p", "30 progressive"], &[]),
-    choice("48", "48 fps", &["48p"], &[]),
-    choice("50", "50 fps", &["50p"], &[]),
-    choice("59.94", "59.94 fps", &["59.94p"], &[]),
-    choice("60", "60 fps", &["60p"], &[]),
+    choice("24", "24 fps", &["24p", "24 progressive"]),
+    choice("25", "25 fps", &["25p", "25 progressive", "PAL"]),
+    choice("29.97", "29.97 fps", &["29.97p", "NTSC", "30000/1001"]),
+    choice("30", "30 fps", &["30p", "30 progressive"]),
+    choice("48", "48 fps", &["48p"]),
+    choice("50", "50 fps", &["50p"]),
+    choice("59.94", "59.94 fps", &["59.94p"]),
+    choice("60", "60 fps", &["60p"]),
 ];
 
 const SCANS: &[Choice] = &[choice(
     "progressive",
     "Progressive",
     &["deinterlaced", "non-interlaced", "not interlaced"],
-    &[],
 )];
 
 const AUDIO_CODECS: &[Choice] = &[
-    choice("aac", "AAC", &["AAC-LC", "MPEG-4 audio"], &[]),
+    choice("aac", "AAC", &["AAC-LC", "MPEG-4 audio"]),
     choice(
         "pcm",
         "Uncompressed (PCM)",
         &["Linear PCM", "LPCM", "WAV", "PCM", "Uncompressed audio"],
-        &["pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"],
-    ),
+    )
+    .storing(&["pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"]),
     choice(
         "pcm-24",
         "24-bit PCM",
         &["PCM 24-bit", "24-bit WAV", "24-bit uncompressed"],
-        &["pcm_s24le"],
-    ),
-    choice(
-        "pcm-16",
-        "16-bit PCM",
-        &["PCM 16-bit", "16-bit WAV"],
-        &["pcm_s16le"],
-    ),
-    choice("mp3", "MP3", &["MPEG Layer 3"], &[]),
-    choice("ac3", "Dolby Digital", &["AC-3", "AC3"], &[]),
-    choice("flac", "FLAC", &[], &[]),
-    choice("alac", "Apple Lossless", &["ALAC"], &[]),
+    )
+    .storing(&["pcm_s24le"]),
+    choice("pcm-16", "16-bit PCM", &["PCM 16-bit", "16-bit WAV"]).storing(&["pcm_s16le"]),
+    choice("mp3", "MP3", &["MPEG Layer 3"]),
+    choice("ac3", "Dolby Digital", &["AC-3", "AC3"]),
+    choice("flac", "FLAC", &[]),
+    choice("alac", "Apple Lossless", &["ALAC"]),
 ];
 
 const CHANNELS: &[Choice] = &[
@@ -278,7 +239,6 @@ const CHANNELS: &[Choice] = &[
         "stereo",
         "Stereo",
         &["2.0", "2 channel", "two channel", "2ch", "L R"],
-        &[],
     ),
     choice(
         "5.1",
@@ -291,34 +251,49 @@ const CHANNELS: &[Choice] = &[
             "six channel",
             "L R C LFE Ls Rs",
         ],
-        &["5.1", "5.1(side)"],
-    ),
-    choice(
-        "7.1",
-        "7.1",
-        &["7.1 surround", "Dolby 7.1", "8 channel"],
-        &[],
-    ),
-    choice("mono", "Mono", &["1.0", "1 channel", "one channel"], &[]),
+    )
+    .storing(&["5.1", "5.1(side)"]),
+    choice("7.1", "7.1", &["7.1 surround", "Dolby 7.1", "8 channel"]),
+    choice("mono", "Mono", &["1.0", "1 channel", "one channel"]),
 ];
 
 const SAMPLE_RATES: &[Choice] = &[
-    choice("48000", "48 kHz", &["48k", "48000 Hz"], &[]),
-    choice("44100", "44.1 kHz", &["44.1k", "44100 Hz"], &[]),
-    choice("96000", "96 kHz", &["96k", "96000 Hz"], &[]),
+    choice("48000", "48 kHz", &["48k", "48000 Hz"]),
+    choice("44100", "44.1 kHz", &["44.1k", "44100 Hz"]),
+    choice("96000", "96 kHz", &["96k", "96000 Hz"]),
 ];
 
-const fn field(
-    field: Field,
-    label: &'static str,
-    also: &'static [&'static str],
-    choices: &'static [Choice],
-) -> FieldInfo {
+impl Field {
+    // the picker and whole sheets share these choices and recommendation marks
+    pub(crate) const fn primary(self) -> Self {
+        match self {
+            Self::AlsoAccepted => Self::VideoCodec,
+            Self::SmallestResolution | Self::LargestResolution => Self::Resolution,
+            _ => self,
+        }
+    }
+}
+
+pub const fn choices(field: Field) -> &'static [Choice] {
+    match field.primary() {
+        Field::FileType => FILE_TYPES,
+        Field::VideoCodec => VIDEO_CODECS,
+        Field::Resolution => RESOLUTIONS,
+        Field::FrameRate => FRAME_RATES,
+        Field::Scan => SCANS,
+        Field::AudioCodec => AUDIO_CODECS,
+        Field::Channels => CHANNELS,
+        Field::SampleRate => SAMPLE_RATES,
+        _ => &[],
+    }
+}
+
+const fn field(field: Field, label: &'static str, also: &'static [&'static str]) -> FieldInfo {
     FieldInfo {
         field,
         label,
         also,
-        choices,
+        choices: choices(field),
     }
 }
 
@@ -327,100 +302,66 @@ pub const FIELDS: &[FieldInfo] = &[
         Field::FileType,
         "File type",
         &["container", "wrapper", "file format"],
-        FILE_TYPES,
     ),
     field(
         Field::VideoCodec,
         "Video codec",
         &["video format", "compression", "encoding"],
-        VIDEO_CODECS,
     ),
     field(
         Field::AlsoAccepted,
         "Other video codecs they take",
         &["also accepted"],
-        VIDEO_CODECS,
     ),
     field(
         Field::Resolution,
         "Resolution",
         &["frame size", "picture size", "dimensions"],
-        RESOLUTIONS,
     ),
     field(
         Field::SmallestResolution,
         "Smallest resolution",
         &["minimum", "at least"],
-        RESOLUTIONS,
     ),
     field(
         Field::LargestResolution,
         "Largest resolution",
         &["maximum", "up to"],
-        RESOLUTIONS,
     ),
     field(
         Field::FrameRate,
         "Frame rate",
         &["fps", "frames per second"],
-        FRAME_RATES,
     ),
-    field(
-        Field::Scan,
-        "Scan",
-        &["scanning method", "field order"],
-        SCANS,
-    ),
+    field(Field::Scan, "Scan", &["scanning method", "field order"]),
     field(
         Field::Bitrate,
         "Video bitrate",
         &["data rate", "Mbps", "Mbit/s"],
-        &[],
     ),
     field(
         Field::FileSize,
         "Largest file size",
         &["maximum size", "GB"],
-        &[],
     ),
     field(
         Field::AudioCodec,
         "Audio codec",
         &["sound format", "audio format"],
-        AUDIO_CODECS,
     ),
-    field(
-        Field::Channels,
-        "Audio channels",
-        &["layout", "sound mix"],
-        CHANNELS,
-    ),
-    field(
-        Field::SampleRate,
-        "Sample rate",
-        &["sampling rate", "kHz"],
-        SAMPLE_RATES,
-    ),
+    field(Field::Channels, "Audio channels", &["layout", "sound mix"]),
+    field(Field::SampleRate, "Sample rate", &["sampling rate", "kHz"]),
     field(
         Field::Loudness,
         "Loudness",
         &["LUFS", "LKFS", "integrated loudness"],
-        &[],
     ),
     field(
         Field::TruePeak,
         "Highest true peak",
         &["dBTP", "maximum peak"],
-        &[],
     ),
 ];
-
-pub fn choices(field: Field) -> &'static [Choice] {
-    FIELDS
-        .iter()
-        .find(|f| f.field == field)
-        .map_or(&[], |f| f.choices)
-}
 
 /// the common name for what a preset stores, or the stored value when it's
 /// one we have no name for

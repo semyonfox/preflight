@@ -230,8 +230,7 @@ function confirmSheet(title, text, yes) {
   $("#confirm-title").textContent = title;
   $("#confirm-text").textContent = text;
   $("#confirm-yes").textContent = yes;
-  dialog.returnValue = "";
-  dialog.showModal();
+  openDialog(dialog);
   return new Promise((done) => {
     dialog.addEventListener("close", () => done(dialog.returnValue === "go"), { once: true });
   });

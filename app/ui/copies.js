@@ -5,25 +5,14 @@ function openFixSheet() {
   const list = $("#fix-list");
   list.replaceChildren();
   for (const f of o.fixes) {
-    const label = document.createElement("label");
-    label.className = "fix-item";
-    const box = document.createElement("input");
+    const label = el("label", "fix-item");
+    const box = el("input");
     box.type = "checkbox";
     box.value = f.id;
     box.checked = f.recommended;
-    const name = document.createElement("span");
-    name.className = "fix-name";
-    name.textContent = f.title;
-    const desc = document.createElement("span");
-    desc.className = "fix-desc";
-    desc.textContent = f.description;
-    if (f.slow) {
-      const slow = document.createElement("span");
-      slow.className = "fix-slow";
-      slow.textContent = " Re-encodes the picture, which takes longer.";
-      desc.append(slow);
-    }
-    label.append(box, name, desc);
+    const desc = el("span", "fix-desc", f.description);
+    if (f.slow) desc.append(el("span", "fix-slow", " Re-encodes the picture, which takes longer."));
+    label.append(box, el("span", "fix-name", f.title), desc);
     list.append(label);
   }
   showWhere(o);
@@ -33,35 +22,25 @@ function openFixSheet() {
   unfixable.replaceChildren();
   unfixable.hidden = left.length === 0;
   if (left.length) {
-    const lead = document.createElement("span");
-    lead.textContent = left.length === 1 ? "Not covered here, so change it in your editor:" : "Not covered here, so change these in your editor:";
-    const ul = document.createElement("ul");
-    ul.className = "unfixable-list";
-    for (const f of left.slice(0, 4)) {
-      const li = document.createElement("li");
-      li.textContent = f.title;
-      ul.append(li);
-    }
-    if (left.length > 4) {
-      const li = document.createElement("li");
-      li.textContent = `and ${left.length - 4} more`;
-      ul.append(li);
-    }
-    const tail = document.createElement("span");
-    tail.textContent = "The how-to steps on each card explain how.";
-    unfixable.append(lead, ul, tail);
+    const lead = left.length === 1 ? "Not covered here, so change it in your editor:" : "Not covered here, so change these in your editor:";
+    const ul = el("ul", "unfixable-list");
+    for (const f of left.slice(0, 4)) ul.append(el("li", "", f.title));
+    if (left.length > 4) ul.append(el("li", "", `and ${left.length - 4} more`));
+    unfixable.append(el("span", "", lead), ul, el("span", "", "The how-to steps on each card explain how."));
   }
   sizeCheck();
-  // a dialog keeps its last returnValue, and Escape doesn't reset it
-  $("#fix-sheet").returnValue = "";
-  $("#fix-sheet").showModal();
+  openDialog($("#fix-sheet"));
+}
+
+function savedAs(name, folder) {
+  return "Saved as: " + name + (folder ? ` in ${folder}` : "");
 }
 
 function showWhere(o) {
   $("#fix-where").textContent = state.output.folder
     ? "Your original file is never changed. We save a new copy in your fixed-copies folder and check it again."
     : "Your original file is never changed. We save a new copy next to it and check it again.";
-  $("#fix-output").textContent = "Saved as: " + o.fix_output + (state.output.folder ? ` in ${state.output.folder}` : "");
+  $("#fix-output").textContent = savedAs(o.fix_output, state.output.folder);
 }
 
 function tickedFixes() {
@@ -122,7 +101,7 @@ async function copyLines(sheet, ids, output, reencodes) {
     name.textContent = "";
     const path = await api.convertPath(output).catch(() => null);
     if (!current()) return;
-    if (path) name.textContent = "Saved as: " + baseName(path) + (output.folder ? ` in ${output.folder}` : "");
+    if (path) name.textContent = savedAs(baseName(path), output.folder);
   }
   const size = await api.sizeCheck(state.preset, ids, output).catch(() => null);
   if (!current()) return;
@@ -189,16 +168,9 @@ function sizeCheck() {
 }
 
 async function chooseFolder(sheet) {
-  let folder;
-  try {
-    const picked = await api.pickFolder();
-    folder = Array.isArray(picked) ? picked[0] : picked;
-  } catch {
-    // closing the picker isn't an error
-  }
+  const folder = await pickFolder();
   if (!folder) return;
-  state.output = { ...state.output, folder };
-  localStorage.setItem("preflight.output", JSON.stringify(state.output));
+  saveOutput({ ...state.output, folder });
   if (sheet === "convert") {
     convertSheet.refresh();
     return;
@@ -213,13 +185,7 @@ async function chooseFolder(sheet) {
 }
 
 const convertSheet = {
-  choice: (() => {
-    try {
-      return { video: "hevc", quality: "high", ...JSON.parse(localStorage.getItem("preflight.convert") || "{}") };
-    } catch {
-      return { video: "hevc", quality: "high" };
-    }
-  })(),
+  choice: loadOutput("preflight.convert", { video: "hevc", quality: "high" }),
   output() {
     return { ...state.output, video: this.choice.video, quality: this.choice.quality };
   },
@@ -227,8 +193,7 @@ const convertSheet = {
     $("#convert-video").value = this.choice.video;
     for (const r of document.querySelectorAll("#convert-sheet input[name=convert-quality]")) r.checked = r.value === this.choice.quality;
     this.refresh();
-    $("#convert-sheet").returnValue = "";
-    $("#convert-sheet").showModal();
+    openDialog($("#convert-sheet"));
   },
   refresh() {
     $("#convert-quality-field").disabled = !["h264", "hevc"].includes(this.choice.video);
@@ -244,14 +209,6 @@ const convertSheet = {
     $("#convert-open").addEventListener("click", () => this.open());
     $("#convert-video").addEventListener("change", () => this.read());
     for (const r of document.querySelectorAll("#convert-sheet input[name=convert-quality]")) r.addEventListener("change", () => this.read());
-    $("#convert-folder").addEventListener("click", () => chooseFolder("convert"));
-    $("#convert-sheet").addEventListener("close", () => {
-      if ($("#convert-sheet").returnValue !== "go") {
-        api.stopEstimating().catch(() => {});
-        return;
-      }
-      runFix(["convert"], this.output());
-    });
   },
 };
 
