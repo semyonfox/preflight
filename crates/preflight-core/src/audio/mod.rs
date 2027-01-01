@@ -1,3 +1,4 @@
+mod biquad;
 pub mod channels;
 pub mod clipping;
 pub mod dropouts;
@@ -18,9 +19,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
 use std::thread;
 
-use crate::decode::FrameSource;
+use crate::decode::Chunks;
 use crate::layout::ChannelRole;
-use crate::types::{Seconds, TimeRange};
+use crate::types::Seconds;
 use crate::{Error, Result};
 
 /// frames per chunk handed to the analysers; ~85 ms at 48 kHz
@@ -52,33 +53,19 @@ impl AudioAnalysis {
         if by == 0.0 || !by.is_finite() {
             return;
         }
-        let move_by = |r: &mut TimeRange| {
+        self.start += by;
+        let channels = &mut self.channels;
+        let ranges = (self.clipping.regions.iter_mut().map(|r| &mut r.range))
+            .chain(channels.silent_ranges.iter_mut().map(|r| &mut r.range))
+            .chain(channels.one_sided.iter_mut().map(|r| &mut r.range))
+            .chain(channels.out_of_phase.iter_mut().map(|r| &mut r.range))
+            .chain(self.dropouts.events.iter_mut().map(|e| &mut e.range))
+            .chain(&mut self.signals.tone)
+            .chain(&mut self.signals.pops);
+        for r in ranges {
             r.start += by;
             r.end += by;
-        };
-        self.start += by;
-        self.clipping
-            .regions
-            .iter_mut()
-            .for_each(|r| move_by(&mut r.range));
-        self.channels
-            .silent_ranges
-            .iter_mut()
-            .for_each(|r| move_by(&mut r.range));
-        self.channels
-            .one_sided
-            .iter_mut()
-            .for_each(|r| move_by(&mut r.range));
-        self.channels
-            .out_of_phase
-            .iter_mut()
-            .for_each(|r| move_by(&mut r.range));
-        self.dropouts
-            .events
-            .iter_mut()
-            .for_each(|e| move_by(&mut e.range));
-        self.signals.tone.iter_mut().for_each(move_by);
-        self.signals.pops.iter_mut().for_each(move_by);
+        }
         self.loudness.short_term.iter_mut().for_each(|p| p.t += by);
     }
 
@@ -87,17 +74,30 @@ impl AudioAnalysis {
     }
 }
 
+/// an amplitude in dB, -inf for silence
+fn to_db(amplitude: f64) -> f64 {
+    if amplitude > 0.0 {
+        20.0 * amplitude.log10()
+    } else {
+        f64::NEG_INFINITY
+    }
+}
+
+pub(crate) fn db_to_power(db: f64) -> f64 {
+    10f64.powf(db / 10.0)
+}
+
 /// ADR-0002
 pub fn analyse_with(
-    mut reader: impl FrameSource,
+    mut reader: Chunks,
     audio_index: usize,
     roles: &[ChannelRole],
     lossy: bool,
     progress: &mut dyn FnMut(Seconds),
     cancel: &AtomicBool,
 ) -> Result<AudioAnalysis> {
-    let channels = reader.channels();
-    let sample_rate = reader.sample_rate();
+    let channels = reader.channels;
+    let sample_rate = reader.sample_rate;
     assert_eq!(
         roles.len(),
         channels,
@@ -127,7 +127,7 @@ pub fn analyse_with(
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
             }
-            let frames = reader.read_frames(&mut buf)?;
+            let frames = reader.read_frames(&mut buf);
             if frames == 0 {
                 break;
             }
@@ -147,7 +147,6 @@ pub fn analyse_with(
             .join()
             .unwrap_or_else(|p| std::panic::resume_unwind(p)))
     })?;
-    reader.finish()?;
 
     Ok(AudioAnalysis {
         audio_index,

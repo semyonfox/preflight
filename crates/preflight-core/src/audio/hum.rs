@@ -4,6 +4,8 @@ use std::f64::consts::PI;
 
 use serde::Serialize;
 
+use super::biquad::Biquad;
+
 /// everything above this goes before decimating, hum lives below 200 Hz
 const LOWPASS_HZ: f64 = 400.0;
 const TARGET_RATE: f64 = 3000.0;
@@ -185,42 +187,6 @@ fn median(v: &[f64]) -> Option<f64> {
     let mut s = v.to_vec();
     s.sort_by(f64::total_cmp);
     Some(s[s.len() / 2])
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad {
-    fn lowpass(f: f64, fs: f64) -> Self {
-        let w = 2.0 * PI * (f / fs).min(0.49);
-        let alpha = w.sin() / (2.0 * std::f64::consts::FRAC_1_SQRT_2);
-        let cos = w.cos();
-        let a0 = 1.0 + alpha;
-        Self {
-            b0: (1.0 - cos) / 2.0 / a0,
-            b1: (1.0 - cos) / a0,
-            b2: (1.0 - cos) / 2.0 / a0,
-            a1: -2.0 * cos / a0,
-            a2: (1.0 - alpha) / a0,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    fn run(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = self.b1 * x - self.a1 * y + self.z2;
-        self.z2 = self.b2 * x - self.a2 * y;
-        y
-    }
 }
 
 #[cfg(test)]

@@ -4,6 +4,8 @@ use serde::Serialize;
 
 use crate::types::TimeRange;
 
+use super::to_db;
+
 const TONE_HZ: f64 = 1000.0;
 const BLOCK_SECONDS: f64 = 0.1;
 /// share of a block's power at 1 kHz for it to be a test tone; music and
@@ -84,11 +86,7 @@ impl Goertzel {
             0.0
         };
         let rms = (ac / n).sqrt();
-        let level = if rms > 0.0 {
-            20.0 * rms.log10()
-        } else {
-            f64::NEG_INFINITY
-        };
+        let level = to_db(rms);
         self.s1 = 0.0;
         self.s2 = 0.0;
         self.energy = 0.0;

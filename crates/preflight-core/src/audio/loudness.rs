@@ -11,6 +11,8 @@ use serde::Serialize;
 use crate::layout::ChannelRole;
 use crate::types::Seconds;
 
+use super::to_db;
+
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct LoudnessPoint {
     pub t: Seconds,
@@ -88,14 +90,6 @@ fn ebur_channel(role: ChannelRole) -> Channel {
         ChannelRole::LeftSurround | ChannelRole::LeftBack => Channel::LeftSurround,
         ChannelRole::RightSurround | ChannelRole::RightBack => Channel::RightSurround,
         ChannelRole::Lfe | ChannelRole::Other => Channel::Unused,
-    }
-}
-
-fn to_db(linear: f64) -> f64 {
-    if linear > 0.0 {
-        20.0 * linear.log10()
-    } else {
-        f64::NEG_INFINITY
     }
 }
 
