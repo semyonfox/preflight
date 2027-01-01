@@ -247,10 +247,10 @@ pub fn measure(
     let mut film = film;
     // sound times onto the file's clock: ffmpeg moves the earliest stream
     // to zero, and a sound track that starts later starts that much later
-    if let (Some(a), Some(s)) = (film.audio.as_mut(), stream) {
-        if let (Some(start), Some(first)) = (s.start_time, facts.first_start()) {
-            a.shift(start - first);
-        }
+    if let (Some(a), Some(s)) = (film.audio.as_mut(), stream)
+        && let (Some(start), Some(first)) = (s.start_time, facts.first_start())
+    {
+        a.shift(start - first);
     }
 
     meter.send(Stage::Rules, 0.99, Some(0.0));
