@@ -253,6 +253,24 @@ fn field_after(line: &str, key: &str) -> Option<f64> {
     parse_secs(rest.split_whitespace().next()?)
 }
 
+/// ffmpeg prints its stream list in pieces. a filter's message that lands
+/// between two of them ends up on the same line without its tag, so this
+/// gives it a line of its own again
+pub(crate) fn split_joined(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("[info] ")?;
+    [
+        ("frame:", "metadata"),
+        ("lavfi.signalstats.", "metadata"),
+        ("black_start:", "blackdetect"),
+        ("lavfi.freezedetect.", "freezedetect"),
+    ]
+    .iter()
+    .find_map(|(message, filter)| {
+        let at = rest.find(message)?;
+        Some(format!("[{filter} @ 0x0] [info] {}", &rest[at..]))
+    })
+}
+
 pub fn parse_log(stderr: &str) -> PictureAnalysis {
     let mut black = Vec::new();
     let mut frozen = Vec::new();
@@ -581,6 +599,23 @@ frame=  250 fps=0.0 q=-0.0 Lsize=N/A time=00:00:09.96 bitrate=N/A speed= 368x
         assert_eq!(d.at.len(), 2);
         assert!((d.at[0] - 9.04167).abs() < 1e-9);
         assert!(d.examples.iter().all(|e| !e.starts_with("[NULL")));
+    }
+
+    #[test]
+    fn a_frame_printed_inside_the_stream_list_still_counts() {
+        // captured from ffmpeg 8.0
+        let mut log = FrameLog::new(None);
+        for line in [
+            "[info]     minor_version   : frame:0    pts:0       pts_time:0",
+            "[Parsed_metadata_7 @ 0x1] [info] lavfi.signalstats.YAVG=125.724",
+            "[Parsed_metadata_8 @ 0x2] [info] frame:0    pts:0       pts_time:0",
+            "[info] 512lavfi.signalstats.YDIF=0",
+        ] {
+            let split = split_joined(line);
+            assert!(log.take(split.as_deref().unwrap_or(line)));
+        }
+        assert_eq!(log.motion.frames(), 1);
+        assert_eq!(split_joined("[info]     minor_version   : 512"), None);
     }
 
     #[test]

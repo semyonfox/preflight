@@ -93,6 +93,7 @@ pub fn film(
             let mut frames = FrameLog::new(sound_codec);
             if let Some(e) = stderr {
                 for line in tools::lossy_lines(e) {
+                    let line = picture::split_joined(&line).unwrap_or(line);
                     // per-frame lines are used up as they come; a long
                     // film writes millions of them
                     if !frames.take(&line) {
