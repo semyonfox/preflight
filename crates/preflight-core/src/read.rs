@@ -3,7 +3,7 @@
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
 use std::thread;
 
@@ -56,8 +56,6 @@ pub fn film(
         "-nostats",
         "-loglevel",
         "level+info",
-        "-progress",
-        "pipe:2",
     ]);
     if let Some(h) = hwaccel.filter(|_| picture) {
         cmd.args(["-hwaccel", h]);
@@ -85,26 +83,20 @@ pub fn film(
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
 
-    let out_time_us = AtomicU64::new(0);
     let sound_index = if picture { 1 } else { 0 };
     let failed = AtomicBool::new(false);
 
     let sound_codec = sound.as_ref().map(|s| s.stream.codec.clone());
     let (audio, read, log) = thread::scope(|scope| {
-        let out_time = &out_time_us;
         let log = scope.spawn(move || {
             let mut kept = String::new();
             let mut frames = FrameLog::new(sound_codec);
             if let Some(e) = stderr {
                 for line in tools::lossy_lines(e) {
-                    if let Some(us) = line.strip_prefix("out_time_us=") {
-                        if let Ok(us) = us.trim().parse::<u64>() {
-                            out_time.store(us, Ordering::Relaxed);
-                        }
-                    } else if picture::is_progress_line(&line) || frames.take(&line) {
-                        // per-frame lines are used up as they come; a long
-                        // film writes millions of them
-                    } else {
+                    let line = picture::split_joined(&line).unwrap_or(line);
+                    // per-frame lines are used up as they come; a long
+                    // film writes millions of them
+                    if !frames.take(&line) {
                         kept.push_str(&line);
                         kept.push('\n');
                     }
@@ -140,7 +132,7 @@ pub fn film(
                 match (stream, data.kind) {
                     (n, Kind::Picture) if picture && n == 0 => {
                         samples.feed(&data.bytes);
-                        on_picture(out_time.load(Ordering::Relaxed) as f64 / 1e6);
+                        on_picture(samples.seconds());
                     }
                     (n, Kind::Sound) if n == sound_index => {
                         if let Some(t) = &tx
