@@ -26,8 +26,9 @@ pub(crate) fn number(n: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-fn or(items: &[String]) -> String {
-    match items {
+pub(crate) fn or_list<T: ToString>(items: &[T]) -> String {
+    let items: Vec<String> = items.iter().map(T::to_string).collect();
+    match items.as_slice() {
         [] => String::new(),
         [one] => one.clone(),
         [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
@@ -77,7 +78,7 @@ impl Preset {
     }
 
     pub(crate) fn prefers_codecs(&self) -> String {
-        or(&self.names(Field::VideoCodec))
+        or_list(&self.names(Field::VideoCodec))
     }
 
     fn names(&self, field: Field) -> Vec<String> {
@@ -97,12 +98,12 @@ impl Preset {
                         all.push(n);
                     }
                 }
-                or(&all)
+                or_list(&all)
             }
-            Field::FrameRate => format!("{} fps", or(&self.stored(field))),
+            Field::FrameRate => format!("{} fps", or_list(&self.stored(field))),
             _ => match self.limits(field) {
                 Some(text) => text,
-                None => or(&self.names(field)),
+                None => or_list(&self.names(field)),
             },
         }
     }

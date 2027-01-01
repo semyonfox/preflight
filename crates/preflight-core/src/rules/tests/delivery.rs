@@ -121,7 +121,7 @@ fn low_h264_bitrate_warns_and_a_healthy_one_doesnt() {
     let mut v = video("h264", 25, 1);
     v.bit_rate = Some(3_000_000);
     let f = run_video(v.clone(), &screener());
-    let b = checks(&f, CheckId::Bitrate);
+    let b = of(&f, CheckId::Bitrate);
     assert_eq!(b.len(), 1, "{f:#?}");
     assert_eq!(b[0].severity, Severity::Warn);
     assert!(
@@ -130,14 +130,14 @@ fn low_h264_bitrate_warns_and_a_healthy_one_doesnt() {
         b[0].detail
     );
     v.bit_rate = Some(12_000_000);
-    assert!(checks(&run_video(v, &screener()), CheckId::Bitrate).is_empty());
+    assert!(of(&run_video(v, &screener()), CheckId::Bitrate).is_empty());
 }
 
 #[test]
 fn hevc_gets_more_slack_than_h264() {
     let mut v = video("hevc", 25, 1);
     v.bit_rate = Some(3_000_000);
-    assert!(checks(&run_video(v, &screener()), CheckId::Bitrate).is_empty());
+    assert!(of(&run_video(v, &screener()), CheckId::Bitrate).is_empty());
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn bitrate_falls_back_to_the_container_minus_audio() {
     file.bit_rate = Some(3_320_000);
     file.audio[0].bit_rate = Some(320_000);
     let f = evaluate(&file, &screener(), None, None);
-    let b = checks(&f, CheckId::Bitrate);
+    let b = of(&f, CheckId::Bitrate);
     assert_eq!(b.len(), 1, "{f:#?}");
     assert!(b[0].detail.contains("3.0 Mb/s"), "{}", b[0].detail);
 }
@@ -158,11 +158,11 @@ fn prores_proxy_is_flagged_and_hq_is_not() {
     let mut v = video("prores", 25, 1);
     v.profile = Some("Proxy".into());
     assert_eq!(
-        checks(&run_video(v.clone(), &master()), CheckId::Bitrate).len(),
+        of(&run_video(v.clone(), &master()), CheckId::Bitrate).len(),
         1
     );
     v.profile = Some("HQ".into());
-    assert!(checks(&run_video(v, &master()), CheckId::Bitrate).is_empty());
+    assert!(of(&run_video(v, &master()), CheckId::Bitrate).is_empty());
 }
 
 #[test]
@@ -175,9 +175,9 @@ fn squeezed_aac_warns() {
         None,
         None,
     );
-    assert_eq!(checks(&f, CheckId::AudioBitrate).len(), 1, "{f:#?}");
+    assert_eq!(of(&f, CheckId::AudioBitrate).len(), 1, "{f:#?}");
     // its own check, so the guide is about the sound, not the picture
-    assert!(checks(&f, CheckId::Bitrate).is_empty(), "{f:#?}");
+    assert!(of(&f, CheckId::Bitrate).is_empty(), "{f:#?}");
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn aac_advice_clears_the_floor_for_five_one() {
         None,
         None,
     );
-    let b = checks(&f, CheckId::AudioBitrate);
+    let b = of(&f, CheckId::AudioBitrate);
     let fix = b[0].fix.clone().unwrap_or_default();
     assert!(fix.contains("384 kb/s"), "{fix}");
 }
@@ -204,12 +204,12 @@ fn sound_shorter_than_picture_warns() {
     let mut a = stereo_analysis();
     a.duration = DURATION - 3.2;
     let f = evaluate(&file, &master(), Some(&a), None);
-    let l = checks(&f, CheckId::AudioVideoLength);
+    let l = of(&f, CheckId::AudioVideoLength);
     assert_eq!(l.len(), 1, "{f:#?}");
     assert!(l[0].detail.contains("3.2 s shorter"), "{}", l[0].detail);
     a.duration = DURATION - 0.02;
     let f = evaluate(&file, &master(), Some(&a), None);
-    assert!(checks(&f, CheckId::AudioVideoLength).is_empty());
+    assert!(of(&f, CheckId::AudioVideoLength).is_empty());
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn mono_aac_floor_is_per_channel() {
         None,
         None,
     );
-    assert!(checks(&f, CheckId::AudioBitrate).is_empty(), "{f:#?}");
+    assert!(of(&f, CheckId::AudioBitrate).is_empty(), "{f:#?}");
     m.bit_rate = Some(28_000);
     let f = evaluate(
         &facts(Some(video("h264", 25, 1)), vec![m]),
@@ -230,7 +230,7 @@ fn mono_aac_floor_is_per_channel() {
         None,
         None,
     );
-    let b = checks(&f, CheckId::AudioBitrate);
+    let b = of(&f, CheckId::AudioBitrate);
     assert!(b[0].detail.contains("for 1 channel."), "{}", b[0].detail);
 }
 

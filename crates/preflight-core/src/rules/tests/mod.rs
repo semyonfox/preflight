@@ -325,10 +325,6 @@ fn sorted_by_severity_then_start_then_title() {
     );
 }
 
-fn checks(findings: &[Finding], check: CheckId) -> Vec<&Finding> {
-    findings.iter().filter(|f| f.check == check).collect()
-}
-
 fn run_video(v: VideoFacts, preset: &Preset) -> Vec<Finding> {
     evaluate(
         &facts(Some(v), vec![stream(0, "pcm_s24le", Some("stereo"), 2)]),
